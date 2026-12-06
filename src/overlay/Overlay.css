@@ -1,0 +1,3797 @@
+/* Archivo font is bundled locally via src/shared/archivoFont.ts (zero external font requests) */
+
+:host {
+  all: initial;
+  --md-sys-color-surface: #131316;
+  --md-sys-color-surface-container-low: #1b1b1f;
+  --md-sys-color-surface-container: #202025;
+  --md-sys-color-surface-container-high: #2a2a30;
+  --md-sys-color-primary: #39e75f;
+  --md-sys-color-on-primary: #052e16;
+  --md-sys-color-secondary: #38bdf8;
+  --md-sys-color-error: #ef4444;
+  --md-sys-color-outline: #3c3c44;
+  --md-sys-color-outline-variant: #2c2c33;
+  --md-sys-color-on-surface: #f4f4f5;
+  --md-sys-color-on-surface-variant: #a1a1aa;
+  --md-sys-shape-sm: 8px;
+  --md-sys-shape-md: 12px;
+  --md-sys-shape-lg: 16px;
+  --md-sys-shape-xl: 24px;
+  --md-sys-shape-full: 9999px;
+}
+
+@keyframes pulse {
+  0% {
+    transform: scale(0.95);
+    opacity: 0.8;
+  }
+  50% {
+    transform: scale(1.15);
+    opacity: 1;
+  }
+  100% {
+    transform: scale(0.95);
+    opacity: 0.8;
+  }
+}
+
+.clipnu-overlay-wrapper {
+  position: fixed;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  width: 480px;
+  max-width: 100vw;
+  height: 100vh;
+  z-index: 2147483647;
+  display: flex;
+  flex-direction: column;
+  background-color: var(--md-sys-color-surface, #131316);
+  color: var(--md-sys-color-on-surface, #f4f4f5);
+  box-shadow: -8px 0 32px rgba(0, 0, 0, 0.6);
+  font-family: 'Roboto', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Oxygen, Ubuntu, Cantarell, sans-serif;
+  box-sizing: border-box;
+  transform: translateX(100%);
+  transition: transform 0.3s cubic-bezier(0.16, 1, 0.3, 1), visibility 0.3s ease, background-color 0.3s ease;
+  pointer-events: none;
+  visibility: hidden;
+  user-select: none;
+}
+
+.clipnu-overlay-wrapper.recording-active {
+  background-color: #1f1416;
+}
+
+.clipnu-overlay-wrapper.recording-active .clipnu-header,
+.clipnu-overlay-wrapper.recording-active .clipnu-tabs {
+  background-color: #1f1416;
+  border-bottom-color: #3a2023;
+}
+
+.clipnu-overlay-wrapper.open {
+  transform: translateX(0);
+  pointer-events: auto;
+  visibility: visible;
+}
+
+.clipnu-overlay-wrapper.fullscreen-hidden {
+  display: none !important;
+}
+
+/* 1. Header */
+.clipnu-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 16px 20px;
+  background-color: var(--md-sys-color-surface, #131316);
+  border-bottom: 1px solid var(--md-sys-color-outline-variant, #2c2c33);
+  box-sizing: border-box;
+}
+
+.clipnu-brand {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.clipnu-logo-icon {
+  width: 26px;
+  height: 26px;
+  border-radius: var(--md-sys-shape-sm, 8px);
+  background: linear-gradient(135deg, #4ade80 0%, #22c55e 100%);
+  box-shadow: 0 2px 8px rgba(74, 222, 128, 0.3);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.clipnu-brand-title {
+  font-size: 17px;
+  font-weight: 700;
+  color: #ffffff;
+  letter-spacing: -0.015em;
+}
+
+.clipnu-version-badge {
+  font-size: 10px;
+  font-weight: 600;
+  color: var(--md-sys-color-on-surface-variant, #a1a1aa);
+  background: var(--md-sys-color-surface-container-high, #2a2a30);
+  border: 1px solid var(--md-sys-color-outline, #3c3c44);
+  border-radius: var(--md-sys-shape-full, 9999px);
+  padding: 1px 7px;
+  letter-spacing: 0.03em;
+}
+
+.clipnu-close-btn {
+  background: transparent;
+  border: none;
+  cursor: pointer;
+  width: 44px;
+  height: 44px;
+  margin: -6px -10px -6px 0;
+  border-radius: 8px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: #a1a1aa;
+  font-size: 18px;
+  line-height: 1;
+  transition: color 0.15s, background-color 0.15s;
+}
+
+.clipnu-close-btn:hover:not(:disabled) {
+  color: #ffffff;
+  background-color: #2e2e2e;
+}
+
+.clipnu-close-btn:disabled {
+  opacity: 0.35;
+  cursor: not-allowed;
+}
+
+/* 2. Tabs */
+.clipnu-tabs {
+  display: flex;
+  align-items: center;
+  gap: 24px;
+  padding: 0 20px;
+  background-color: var(--md-sys-color-surface, #131316);
+  border-bottom: 1px solid var(--md-sys-color-outline-variant, #2c2c33);
+  box-sizing: border-box;
+}
+
+.clipnu-tab-btn {
+  background: transparent;
+  border: none;
+  cursor: pointer;
+  padding: 12px 0;
+  font-size: 14px;
+  font-weight: 500;
+  color: #888888;
+  position: relative;
+  transition: color 0.15s;
+}
+
+.clipnu-tab-btn:hover {
+  color: #cccccc;
+}
+
+.clipnu-tab-btn.active {
+  color: #4ade80;
+}
+
+.clipnu-tab-btn.active::after {
+  content: '';
+  position: absolute;
+  bottom: -1px;
+  left: 0;
+  right: 0;
+  height: 2.5px;
+  background-color: #4ade80;
+  border-radius: 1px;
+}
+
+/* Scrollable Content Body */
+.clipnu-content-body {
+  flex: 1;
+  padding: 20px;
+  overflow-y: auto;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+}
+
+/* Sleek dark scrollbar */
+.clipnu-content-body::-webkit-scrollbar {
+  width: 6px;
+}
+.clipnu-content-body::-webkit-scrollbar-track {
+  background: transparent;
+}
+.clipnu-content-body::-webkit-scrollbar-thumb {
+  background: #333333;
+  border-radius: 3px;
+}
+.clipnu-content-body::-webkit-scrollbar-thumb:hover {
+  background: #444444;
+}
+
+/* General Row layout */
+.clipnu-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 16px;
+  box-sizing: border-box;
+}
+
+/* 3. Connection Row */
+.clipnu-connection-row {
+  margin-bottom: 14px;
+}
+
+.clipnu-connection-status {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.clipnu-status-indicator {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.clipnu-status-indicator.connected {
+  color: #4ade80;
+}
+
+.clipnu-status-indicator.disconnected {
+  color: #ef4444;
+}
+
+.clipnu-dot {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background-color: currentColor;
+}
+
+.clipnu-connection-text {
+  font-size: 13px;
+  font-weight: 500;
+  color: #e4e4e7;
+}
+
+.clipnu-frame-selectors {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.clipnu-pill-btn {
+  background: #222224;
+  border: 1px solid #444448;
+  border-radius: 9999px;
+  color: #e4e4e7;
+  font-size: 11.5px;
+  font-weight: 500;
+  padding: 4px 11px;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: border-color 0.15s, background-color 0.15s, color 0.15s, box-shadow 0.15s;
+}
+
+.clipnu-pill-btn:hover:not(:disabled) {
+  border-color: #71717a;
+  background-color: #27272a;
+  color: #ffffff;
+}
+
+.clipnu-pill-btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.clipnu-pill-btn.selecting {
+  background-color: rgba(74, 222, 128, 0.15);
+  border-color: #4ade80;
+  color: #4ade80;
+  box-shadow: 0 0 10px rgba(74, 222, 128, 0.35);
+  animation: pulse 1.6s infinite;
+}
+
+.clipnu-pill-btn.frame2-btn.selecting {
+  background-color: rgba(56, 189, 248, 0.15);
+  border-color: #38bdf8;
+  color: #38bdf8;
+  box-shadow: 0 0 10px rgba(56, 189, 248, 0.35);
+}
+
+.clipnu-pill-btn.selected {
+  background-color: #27272a;
+  border-color: #4ade80;
+  color: #4ade80;
+  font-weight: 600;
+}
+
+.clipnu-pill-btn.frame2-btn.selected {
+  border-color: #38bdf8;
+  color: #38bdf8;
+}
+
+/* 4. Enhanced Large Video Info Card */
+.clipnu-video-card {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  background-color: #222224;
+  padding: 12px 16px;
+  border-radius: 12px;
+  border: 1px solid #2e2e32;
+  margin-bottom: 18px;
+  box-sizing: border-box;
+}
+
+.clipnu-thumbnail-wrap {
+  width: 96px;
+  height: 56px;
+  border-radius: 8px;
+  overflow: hidden;
+  background-color: #2c2c30;
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.4);
+}
+
+.clipnu-thumbnail-img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.clipnu-thumbnail-placeholder {
+  width: 100%;
+  height: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: #71717a;
+  font-size: 11px;
+  font-weight: 500;
+  background-color: #28282c;
+}
+
+.clipnu-video-details {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.clipnu-video-title {
+  font-size: 15px;
+  font-weight: 600;
+  color: #ffffff;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  line-height: 1.35;
+  margin: 0;
+}
+
+.clipnu-video-time-wrap {
+  display: flex;
+  align-items: center;
+}
+
+.clipnu-timestamp {
+  font-size: 14px;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  color: #a1a1aa;
+  white-space: nowrap;
+  letter-spacing: -0.01em;
+  font-weight: 500;
+}
+
+/* ------------------------------------------------------------------------- */
+/* STATE A: READY TO RECORD                                                  */
+/* ------------------------------------------------------------------------- */
+.clipnu-state-ready-box {
+  display: flex;
+  flex-direction: column;
+  margin-top: 4px;
+}
+
+.clipnu-prompt-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 4px 0;
+}
+
+.clipnu-prompt-left {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  flex: 1;
+}
+
+.clipnu-info-icon {
+  color: #4ade80;
+  font-size: 17px;
+  line-height: 1.2;
+  flex-shrink: 0;
+}
+
+.clipnu-prompt-text {
+  font-size: 13px;
+  color: #a1a1aa;
+  line-height: 1.45;
+}
+
+.clipnu-prompt-text strong {
+  color: #ffffff;
+}
+
+.clipnu-clip-now-btn {
+  background-color: #4ade80;
+  border: none;
+  border-radius: 9999px;
+  color: #09090b;
+  font-size: 13.5px;
+  font-weight: 600;
+  padding: 9px 24px;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background-color 0.15s, transform 0.1s;
+  box-shadow: 0 2px 10px rgba(74, 222, 128, 0.3);
+}
+
+.clipnu-clip-now-btn:hover:not(:disabled) {
+  background-color: #22c55e;
+}
+
+.clipnu-clip-now-btn:active:not(:disabled) {
+  transform: scale(0.98);
+}
+
+.clipnu-clip-now-btn:disabled {
+  background-color: #27272a;
+  border: 1px solid #3f3f46;
+  color: #71717a;
+  cursor: not-allowed;
+  box-shadow: none;
+}
+
+/* ------------------------------------------------------------------------- */
+/* STATE B: RECORDING IN PROGRESS                                            */
+/* ------------------------------------------------------------------------- */
+.clipnu-recording-banner {
+  background: linear-gradient(180deg, #281c1c 0%, #1f1818 100%);
+  border: 1px solid #522727;
+  border-radius: 12px;
+  padding: 18px 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  box-sizing: border-box;
+  margin-top: 4px;
+}
+
+.clipnu-recording-status-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.clipnu-recording-indicator {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+}
+
+.clipnu-recording-pulse-dot {
+  width: 11px;
+  height: 11px;
+  border-radius: 50%;
+  background-color: #ef4444;
+  animation: pulse 1.2s infinite;
+  box-shadow: 0 0 10px rgba(239, 68, 68, 0.85);
+}
+
+.clipnu-recording-badge {
+  font-size: 13px;
+  font-weight: 600;
+  color: #fca5a5;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.clipnu-recording-timer {
+  font-size: 26px;
+  font-weight: 700;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-variant-numeric: tabular-nums;
+  color: #ffffff;
+  letter-spacing: 0.04em;
+}
+
+/* Capture Proof-of-Concept Diagnostics Badge */
+.clipnu-capture-diagnostics-badge {
+  background-color: rgba(0, 0, 0, 0.45);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  border-radius: 8px;
+  padding: 8px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.clipnu-diag-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 11.5px;
+}
+
+.clipnu-diag-label {
+  color: #a1a1aa;
+}
+
+.clipnu-diag-val {
+  font-weight: 600;
+  color: #4ade80;
+}
+
+.clipnu-diag-val.starting {
+  color: #fbbf24;
+}
+
+.clipnu-diag-val.error {
+  color: #ef4444;
+}
+
+.clipnu-diag-details {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 11px;
+  color: #e4e4e7;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+}
+
+.clipnu-captured-specs-tag {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 11px;
+  color: #4ade80;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  margin-bottom: 8px;
+  background-color: rgba(74, 222, 128, 0.08);
+  padding: 4px 8px;
+  border-radius: 4px;
+  border: 1px solid rgba(74, 222, 128, 0.2);
+}
+
+.clipnu-recording-hint {
+  font-size: 13px;
+  color: #a1a1aa;
+  margin: 0;
+  line-height: 1.45;
+}
+
+.clipnu-recording-hint strong {
+  color: #ffffff;
+}
+
+.clipnu-stop-recording-btn {
+  background-color: #ef4444;
+  color: #ffffff;
+  font-size: 14px;
+  font-weight: 600;
+  padding: 11px 24px;
+  border-radius: 9999px;
+  border: none;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 9px;
+  box-shadow: 0 4px 14px rgba(239, 68, 68, 0.4);
+  transition: background-color 0.15s, transform 0.1s;
+}
+
+.clipnu-stop-recording-btn:hover {
+  background-color: #dc2626;
+}
+
+.clipnu-stop-recording-btn:active {
+  transform: scale(0.98);
+}
+
+.clipnu-stop-icon {
+  width: 12px;
+  height: 12px;
+  background-color: #ffffff;
+  border-radius: 2px;
+}
+
+/* ------------------------------------------------------------------------- */
+/* STATE C: RECORDING COMPLETED / CLIP REVIEW                                */
+/* ------------------------------------------------------------------------- */
+.clipnu-divider {
+  height: 1px;
+  background-color: #282828;
+  margin: 12px 0 18px 0;
+}
+
+.clipnu-preview-section {
+  display: flex;
+  flex-direction: column;
+}
+
+.clipnu-preview-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 4px;
+}
+
+.clipnu-preview-title-wrap {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.clipnu-preview-title {
+  font-size: 16px;
+  font-weight: 600;
+  color: #ffffff;
+  margin: 0;
+}
+
+.clipnu-recorded-badge {
+  font-size: 11px;
+  font-weight: 600;
+  background-color: rgba(74, 222, 128, 0.15);
+  color: #4ade80;
+  padding: 3px 9px;
+  border-radius: 9999px;
+  border: 1px solid rgba(74, 222, 128, 0.3);
+}
+
+.clipnu-refresh-btn {
+  background: transparent;
+  border: none;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  color: #a1a1aa;
+  font-size: 12px;
+  font-weight: 500;
+  padding: 4px 8px;
+  border-radius: 4px;
+  transition: color 0.15s, background-color 0.15s;
+}
+
+.clipnu-refresh-btn:hover {
+  color: #4ade80;
+  background-color: rgba(74, 222, 128, 0.1);
+}
+
+.clipnu-preview-subtitle {
+  font-size: 12px;
+  color: #71717a;
+  margin: 0 0 16px 0;
+  line-height: 1.35;
+}
+
+/* Layout container using flexbox for reliable bottom alignment */
+.clipnu-preview-layout {
+  display: flex;
+  gap: 18px;
+  align-items: stretch; /* Stretches both columns to identical height */
+  box-sizing: border-box;
+}
+
+/* ========================================================================= */
+/* ENLARGED PROMINENT SMARTPHONE MOCKUP PREVIEW                              */
+/* ========================================================================= */
+.clipnu-phone-preview-col {
+  width: 195px;
+  display: flex;
+  flex-direction: column;
+  flex-shrink: 0;
+  align-items: center;
+  box-sizing: border-box;
+}
+
+.clipnu-phone-frame {
+  width: 195px;
+  height: 380px;
+  background-color: #0b0b0d;
+  border: 3.5px solid #333338;
+  border-radius: 28px;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.55), inset 0 0 0 1px #1f1f23;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  position: relative;
+  box-sizing: border-box;
+  padding: 0;
+}
+
+.clipnu-phone-island {
+  display: none;
+}
+
+.clipnu-phone-screen {
+  flex: 1;
+  width: 100%;
+  height: 100%;
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  background-color: #121214;
+  overflow: hidden;
+  border-radius: 24px;
+}
+
+/* In Clip Review Screen: Clean, Sharp 9:16 Rectangular Viewport (Zero iPhone bezels / Zero border radius) */
+.clipnu-phone-frame.review-mode-viewport {
+  width: 216px;
+  height: 384px; /* Exact 9:16 ratio */
+  background-color: #000000;
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  border-radius: 0 !important;
+  box-shadow: 0 12px 36px rgba(0, 0, 0, 0.65);
+  padding: 0;
+  overflow: hidden;
+}
+
+.clipnu-phone-screen.review-mode-viewport {
+  border-radius: 0 !important;
+  background-color: #000000;
+  overflow: hidden;
+}
+
+.clipnu-phone-slice.sharp-corners {
+  border-radius: 0 !important;
+}
+
+.clipnu-phone-slice {
+  width: 100%;
+  position: relative;
+  overflow: hidden;
+  z-index: 1;
+  background-color: #000000;
+  transition: height 0.25s ease;
+}
+
+.clipnu-slice-bg {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  opacity: 0.7;
+}
+
+.clipnu-slice-bg.bottom-bg {
+  transform: scaleX(-1);
+}
+
+.clipnu-slice-overlay {
+  position: absolute;
+  top: 6px;
+  left: 6px;
+  z-index: 2;
+}
+
+.clipnu-slice-badge {
+  font-size: 10px;
+  font-weight: 600;
+  background-color: rgba(0, 0, 0, 0.65);
+  color: #e4e4e7;
+  padding: 2px 6px;
+  border-radius: 4px;
+  border: 1px solid rgba(255, 255, 255, 0.15);
+}
+
+.clipnu-phone-split-divider {
+  display: none;
+  height: 0;
+  width: 0;
+}
+
+/* ========================================================================= */
+/* SLEEK MINIMAL HORIZONTAL DRAG DIVIDER                                     */
+/* ========================================================================= */
+.clipnu-preview-divider-bar {
+  position: absolute;
+  left: 0;
+  width: 100%;
+  height: 20px;
+  margin-top: -10px;
+  z-index: 12;
+  cursor: ns-resize;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  user-select: none;
+}
+
+.clipnu-divider-line {
+  position: absolute;
+  left: 0;
+  right: 0;
+  height: 2px;
+  background: rgba(255, 255, 255, 0.35);
+  box-shadow: 0 0 6px rgba(0, 0, 0, 0.5);
+  transition: background 0.15s ease, height 0.15s ease;
+  pointer-events: none;
+}
+
+.clipnu-divider-grab-handle {
+  position: relative;
+  z-index: 2;
+  width: 32px;
+  height: 4px;
+  background: rgba(255, 255, 255, 0.75);
+  border-radius: 4px;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.6);
+  transition: width 0.15s ease, background 0.15s ease;
+  pointer-events: none;
+}
+
+.clipnu-preview-divider-bar:hover .clipnu-divider-line {
+  background: #38bdf8;
+  height: 3px;
+}
+
+.clipnu-preview-divider-bar:hover .clipnu-divider-grab-handle {
+  background: #38bdf8;
+  width: 42px;
+}
+
+/* ========================================================================= */
+/* BOTTOM CONTROL BAR (Play/Pause on Left, Timecode on Right)               */
+/* ========================================================================= */
+.clipnu-phone-bottom-bar {
+  position: absolute;
+  bottom: 12px;
+  left: 12px;
+  right: 12px;
+  z-index: 15;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  pointer-events: none;
+}
+
+.clipnu-phone-play-btn {
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  background: rgba(18, 18, 22, 0.78);
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  backdrop-filter: blur(8px);
+  color: #ffffff;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  pointer-events: auto;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.45);
+  transition: transform 0.12s ease, background 0.15s ease, border-color 0.15s ease;
+}
+
+.clipnu-phone-play-btn:hover {
+  background: rgba(30, 30, 38, 0.95);
+  border-color: #38bdf8;
+  transform: scale(1.08);
+}
+
+.clipnu-phone-play-btn:active {
+  transform: scale(0.92);
+}
+
+.clipnu-phone-time-badge {
+  background: rgba(18, 18, 22, 0.78);
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  border-radius: 14px;
+  padding: 4px 10px;
+  font-size: 11px;
+  font-weight: 600;
+  color: #e4e4e7;
+  letter-spacing: 0.5px;
+  backdrop-filter: blur(8px);
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.45);
+  pointer-events: auto;
+}
+
+/* ========================================================================= */
+/* DOUBLE-CLICK ZOOM & SCALE MODE OVERLAY                                    */
+/* ========================================================================= */
+.clipnu-zoom-active-overlay {
+  position: absolute;
+  inset: 0;
+  z-index: 15;
+  cursor: grab;
+  box-sizing: border-box;
+}
+
+.clipnu-zoom-active-overlay:active {
+  cursor: grabbing;
+}
+
+.clipnu-zoom-crop-border {
+  position: absolute;
+  inset: 0;
+  border: 2px solid #38bdf8;
+  box-shadow: inset 0 0 14px rgba(56, 189, 248, 0.35), 0 0 12px rgba(56, 189, 248, 0.45);
+  border-radius: 4px;
+  pointer-events: none;
+}
+
+/* 4 Interactive Corner Handles */
+.clipnu-crop-handle {
+  position: absolute;
+  width: 14px;
+  height: 14px;
+  background: #ffffff;
+  border: 2.5px solid #0284c7;
+  border-radius: 2px;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.65);
+  z-index: 20;
+  transition: transform 0.1s ease;
+}
+
+.clipnu-crop-handle:hover {
+  transform: scale(1.35);
+  border-color: #38bdf8;
+  background: #f0f9ff;
+}
+
+.clipnu-crop-handle.handle-nw {
+  top: 0px;
+  left: 0px;
+  cursor: nwse-resize;
+}
+
+.clipnu-crop-handle.handle-ne {
+  top: 0px;
+  right: 0px;
+  cursor: nesw-resize;
+}
+
+.clipnu-crop-handle.handle-sw {
+  bottom: 0px;
+  left: 0px;
+  cursor: nesw-resize;
+}
+
+.clipnu-crop-handle.handle-se {
+  bottom: 0px;
+  right: 0px;
+  cursor: nwse-resize;
+}
+
+/* Small Blue Circle Check Button (Top-Right) */
+.clipnu-zoom-check-circle-btn {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  background: #2563eb;
+  border: 1.5px solid rgba(255, 255, 255, 0.45);
+  color: #ffffff;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  box-shadow: 0 3px 10px rgba(0, 0, 0, 0.6);
+  z-index: 25;
+  transition: transform 0.12s ease, background 0.15s ease;
+}
+
+.clipnu-zoom-check-circle-btn:hover {
+  background: #3b82f6;
+  transform: scale(1.12);
+}
+
+.clipnu-zoom-check-circle-btn:active {
+  transform: scale(0.92);
+}
+
+/* Sidebar Interaction Tip */
+.clipnu-preview-interaction-hint {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  background: rgba(255, 255, 255, 0.05);
+  border: 1px solid rgba(255, 255, 255, 0.10);
+  border-radius: 10px;
+  padding: 8px 12px;
+  font-size: 11px;
+  color: #a1a1aa;
+  line-height: 1.4;
+  margin-top: 4px;
+}
+
+.clipnu-preview-interaction-hint strong {
+  color: #e4e4e7;
+}
+
+.clipnu-preview-interaction-hint .hint-icon {
+  font-size: 14px;
+  flex-shrink: 0;
+}
+
+/* DYNAMIC NOTCHED HUGGING CAPTION BUBBLE (TikTok / Reels Style - Default & Only) */
+.clipnu-phone-caption-box {
+  position: absolute;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  cursor: ns-resize;
+  z-index: 15;
+  user-select: none;
+  box-sizing: border-box;
+  background: transparent !important;
+  border: none !important;
+  box-shadow: none !important;
+  padding: 0 !important;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.clipnu-caption-bubble-svg {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  filter: drop-shadow(0 3px 8px rgba(0, 0, 0, 0.40));
+}
+
+.clipnu-caption-text-layer {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  pointer-events: none;
+}
+
+.clipnu-caption-line {
+  font-family: "Archivo", system-ui, -apple-system, BlinkMacSystemFont, "SF Pro Display", "Segoe UI", Roboto, sans-serif;
+  font-size: 13.5px;
+  font-weight: 500;
+  letter-spacing: -0.015em;
+  text-align: center;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  white-space: nowrap;
+  user-select: none;
+  line-height: 1;
+  box-sizing: border-box;
+}
+
+/* White selected: White bubble background, Black text */
+.clipnu-phone-caption-box.white .clipnu-caption-line {
+  color: #000000 !important;
+}
+
+/* Black selected: Black bubble background, White text */
+.clipnu-phone-caption-box.black .clipnu-caption-line {
+  color: #ffffff !important;
+}
+
+.clipnu-phone-caption-box.black .clipnu-caption-bubble-svg {
+  filter: drop-shadow(0 0 1px rgba(255, 255, 255, 0.35)) drop-shadow(0 3px 8px rgba(0, 0, 0, 0.55));
+}
+
+.clipnu-phone-home-indicator {
+  display: none;
+}
+
+/* Canvas inside phone slice */
+.clipnu-slice-canvas {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+/* Center Play Icon in Review Mode Phone Screen when paused */
+.clipnu-phone-center-play {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  width: 52px;
+  height: 52px;
+  border-radius: 50%;
+  background: rgba(0, 0, 0, 0.6);
+  backdrop-filter: blur(6px);
+  border: 2px solid rgba(255, 255, 255, 0.9);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  z-index: 25;
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.6);
+  transition: transform 0.15s ease, background-color 0.15s ease, border-color 0.15s ease;
+}
+
+.clipnu-phone-center-play:hover {
+  transform: translate(-50%, -50%) scale(1.1);
+  background: rgba(0, 0, 0, 0.8);
+  border-color: #ffffff;
+}
+
+.clipnu-phone-center-play svg {
+  margin-left: 2px;
+}
+
+/* Integrated In-Mockup Playback Controls Overlay */
+.clipnu-phone-integrated-controls {
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  right: 0;
+  padding: 24px 10px 8px 10px;
+  background: linear-gradient(to top, rgba(0, 0, 0, 0.88) 0%, rgba(0, 0, 0, 0.45) 60%, transparent 100%);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  z-index: 20;
+  opacity: 0;
+  transition: opacity 0.2s ease;
+  pointer-events: none;
+}
+
+.clipnu-phone-frame:hover .clipnu-phone-integrated-controls,
+.clipnu-phone-integrated-controls.paused {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+.clipnu-phone-ctrl-btn {
+  background: transparent;
+  border: none;
+  color: #4ade80;
+  cursor: pointer;
+  padding: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  flex-shrink: 0;
+  transition: transform 0.15s, color 0.15s;
+}
+
+.clipnu-phone-ctrl-btn:hover {
+  transform: scale(1.15);
+  color: #22c55e;
+}
+
+.clipnu-phone-scrubber {
+  flex: 1;
+  accent-color: #4ade80;
+  height: 4px;
+  cursor: pointer;
+  background: rgba(255, 255, 255, 0.25);
+  border-radius: 2px;
+  outline: none;
+}
+
+.clipnu-phone-time {
+  font-size: 9px;
+  font-family: ui-monospace, monospace;
+  color: #e4e4e7;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.clipnu-phone-time-badge {
+  position: absolute;
+  bottom: 8px;
+  right: 8px;
+  background: rgba(0, 0, 0, 0.72);
+  backdrop-filter: blur(4px);
+  padding: 3px 7px;
+  border-radius: 4px;
+  font-size: 10px;
+  font-family: ui-monospace, monospace;
+  font-weight: 500;
+  color: #ffffff;
+  pointer-events: none;
+  z-index: 20;
+  letter-spacing: 0.3px;
+}
+
+.clipnu-live-preview-label {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  font-size: 12px;
+  color: #888888;
+  text-align: center;
+  margin-top: 8px;
+}
+
+.clipnu-live-indicator-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background-color: #ef4444;
+  animation: pulse 1.5s infinite;
+}
+
+/* ========================================================================= */
+/* REVIEW CONTROLS COLUMN (With Save Clip aligned at bottom)                 */
+/* ========================================================================= */
+.clipnu-preview-controls-col {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  box-sizing: border-box;
+  justify-content: flex-start;
+}
+
+.clipnu-control-group {
+  margin-bottom: 14px;
+}
+
+.clipnu-control-label {
+  font-size: 12.5px;
+  font-weight: 500;
+  color: #e4e4e7;
+  margin-bottom: 6px;
+  display: block;
+}
+
+.clipnu-ratio-options {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.clipnu-ratio-btn {
+  flex: 1;
+  background-color: #242426;
+  border: 1px solid #3a3a3e;
+  border-radius: 6px;
+  color: #a1a1aa;
+  font-size: 12px;
+  font-weight: 600;
+  padding: 7px 0;
+  cursor: pointer;
+  text-align: center;
+  transition: border-color 0.15s, background-color 0.15s, color 0.15s;
+}
+
+.clipnu-ratio-btn:hover {
+  border-color: #555555;
+  color: #ffffff;
+}
+
+.clipnu-ratio-btn.selected {
+  border-color: #4ade80;
+  background-color: rgba(74, 222, 128, 0.12);
+  color: #4ade80;
+}
+
+.clipnu-caption-textarea {
+  width: 100%;
+  height: 54px;
+  background-color: #171719;
+  border: 1px solid #333336;
+  border-radius: 6px;
+  color: #ffffff;
+  font-size: 12.5px;
+  padding: 8px 10px;
+  box-sizing: border-box;
+  resize: none;
+  font-family: inherit;
+  outline: none;
+  transition: border-color 0.15s;
+}
+
+.clipnu-caption-textarea:focus {
+  border-color: #4ade80;
+}
+
+.clipnu-helper-text {
+  font-size: 10.5px;
+  color: #a1a1aa;
+  margin-top: 4px;
+  display: block;
+  line-height: 1.25;
+}
+
+.clipnu-color-options {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+}
+
+.clipnu-color-choice {
+  background: transparent;
+  border: none;
+  padding: 4px 6px;
+  border-radius: 4px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  color: #a1a1aa;
+  cursor: pointer;
+  transition: color 0.15s, background-color 0.15s;
+}
+
+.clipnu-color-choice.selected {
+  color: #ffffff;
+  background-color: #27272a;
+}
+
+.clipnu-color-swatch {
+  width: 14px;
+  height: 14px;
+  border-radius: 3px;
+  box-sizing: border-box;
+}
+
+.clipnu-color-swatch.white {
+  background-color: #ffffff;
+}
+
+.clipnu-color-swatch.black {
+  background-color: #000000;
+  border: 1px solid #71717a;
+}
+
+/* SAVE CLIP BUTTON (Aligned with bottom edge of phone mockup via margin-top: auto) */
+.clipnu-save-clip-btn {
+  width: 100%;
+  background-color: #4ade80;
+  border: none;
+  border-radius: 8px;
+  color: #09090b;
+  font-size: 14px;
+  font-weight: 600;
+  padding: 12px 0;
+  margin-top: auto; /* Uses flexbox stretch to reliably pin button to bottom */
+  cursor: pointer;
+  box-shadow: 0 4px 12px rgba(74, 222, 128, 0.25);
+  transition: background-color 0.15s, transform 0.1s;
+}
+
+.clipnu-save-clip-btn:hover:not(:disabled) {
+  background-color: #22c55e;
+}
+
+.clipnu-save-clip-btn:active:not(:disabled) {
+  transform: scale(0.98);
+}
+
+.clipnu-save-clip-btn:disabled {
+  background-color: #27272a;
+  color: #71717a;
+  cursor: not-allowed;
+  box-shadow: none;
+  transform: none;
+}
+
+/* ========================================================================= */
+/* SAVED CLIPS TAB (Frame 4.png)                                             */
+/* ========================================================================= */
+.clipnu-saved-clips-container {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+}
+
+.clipnu-saved-info-box {
+  display: flex;
+  align-items: flex-start;
+  gap: 9px;
+  background-color: rgba(74, 222, 128, 0.05);
+  border: 1px solid rgba(74, 222, 128, 0.2);
+  border-radius: 8px;
+  padding: 10px 14px;
+  margin-bottom: 24px;
+}
+
+.clipnu-saved-info-icon {
+  color: #4ade80;
+  font-size: 15px;
+  line-height: 1.2;
+  flex-shrink: 0;
+}
+
+.clipnu-saved-info-text {
+  font-size: 12.5px;
+  color: #d1d5db;
+  line-height: 1.4;
+}
+
+.clipnu-saved-empty-state {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 280px;
+}
+
+.clipnu-saved-empty-text {
+  font-size: 14px;
+  color: #888888;
+  margin: 0;
+  font-weight: 400;
+}
+
+.clipnu-saved-list {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.clipnu-saved-item-card {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  background-color: #222224;
+  border: 1px solid #2e2e32;
+  border-radius: 10px;
+  padding: 10px;
+  box-sizing: border-box;
+}
+
+.clipnu-saved-item-thumb {
+  width: 76px;
+  height: 46px;
+  border-radius: 6px;
+  overflow: hidden;
+  background-color: #2a2a2c;
+  position: relative;
+  flex-shrink: 0;
+}
+
+.clipnu-saved-item-thumb img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.clipnu-saved-thumb-placeholder {
+  width: 100%;
+  height: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 11px;
+  color: #71717a;
+}
+
+.clipnu-saved-item-dur {
+  position: absolute;
+  bottom: 2px;
+  right: 2px;
+  background: rgba(0, 0, 0, 0.75);
+  font-size: 9px;
+  font-family: ui-monospace, monospace;
+  color: #ffffff;
+  padding: 1px 4px;
+  border-radius: 3px;
+}
+
+.clipnu-saved-item-info {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.clipnu-saved-item-title {
+  font-size: 13px;
+  font-weight: 600;
+  color: #ffffff;
+  margin: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.clipnu-saved-item-meta {
+  font-size: 11px;
+  color: #a1a1aa;
+}
+
+.clipnu-saved-item-delete {
+  background: transparent;
+  border: none;
+  color: #71717a;
+  cursor: pointer;
+  padding: 6px;
+  font-size: 14px;
+  border-radius: 4px;
+  transition: color 0.15s, background-color 0.15s;
+}
+
+.clipnu-saved-item-delete:hover {
+  color: #ef4444;
+  background-color: rgba(239, 68, 68, 0.1);
+}
+
+/* ========================================================================= */
+/* PHONE PREVIEW SLICE STATES (Frame 1 / Frame 2 Not Selected)               */
+/* ========================================================================= */
+.clipnu-phone-slice.unselected {
+  background-color: #323235;
+}
+
+.clipnu-slice-unselected {
+  width: 100%;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  background-color: #333336;
+  user-select: none;
+}
+
+.clipnu-slice-title {
+  font-size: 13px;
+  font-weight: 600;
+  color: #ffffff;
+  letter-spacing: -0.01em;
+}
+
+.clipnu-slice-sub {
+  font-size: 11px;
+  font-weight: 400;
+  color: #9ca3af;
+}
+
+.clipnu-slice-badge.frame1 {
+  background: rgba(74, 222, 128, 0.95);
+  color: #09090b;
+}
+
+.clipnu-slice-badge.frame2 {
+  background: rgba(56, 189, 248, 0.95);
+  color: #09090b;
+}
+
+/* ========================================================================= */
+/* VIDEO REGION SELECTION LAYER & RECTANGLES (STEP 02)                       */
+/* ========================================================================= */
+.clipnu-selection-layer {
+  position: fixed;
+  z-index: 2147483640;
+  pointer-events: none;
+  box-sizing: border-box;
+  transform: translateZ(0);
+  will-change: transform;
+  backface-visibility: hidden;
+}
+
+.clipnu-selection-layer.selecting-active {
+  pointer-events: auto;
+  cursor: crosshair;
+  background-color: rgba(0, 0, 0, 0.04);
+}
+
+/* Ensure selection layer, region boxes, close buttons, and resize handles are 100% invisible during recording */
+:host([data-recording="true"]) .clipnu-selection-layer,
+:host([data-recording="true"]) .clipnu-region-box,
+:host([data-recording="true"]) .clipnu-resize-handle,
+:host([data-recording="true"]) .clipnu-region-close-btn,
+:host([data-recording="true"]) .clipnu-region-tag,
+#clipnu-overlay-host[data-recording="true"] .clipnu-selection-layer,
+#clipnu-overlay-host[data-recording="true"] .clipnu-region-box,
+#clipnu-shadow-root[data-recording="true"] .clipnu-selection-layer,
+#clipnu-shadow-root[data-recording="true"] .clipnu-region-box,
+[data-recording="true"] .clipnu-selection-layer,
+[data-recording="true"] .clipnu-region-box,
+[data-recording="true"] .clipnu-resize-handle,
+[data-recording="true"] .clipnu-region-close-btn,
+[data-recording="true"] .clipnu-region-tag,
+.clipnu-selection-layer.recording-mode,
+.clipnu-region-box.recording {
+  display: none !important;
+  opacity: 0 !important;
+  visibility: hidden !important;
+  pointer-events: none !important;
+}
+
+/* Region Box */
+.clipnu-region-box {
+  position: absolute;
+  box-sizing: border-box;
+  pointer-events: auto;
+  cursor: move;
+  transition: box-shadow 0.15s ease;
+  transform: translateZ(0);
+  will-change: transform;
+  backface-visibility: hidden;
+}
+
+.clipnu-region-box.frame1 {
+  border: 2px solid #4ade80;
+  background-color: rgba(74, 222, 128, 0.12);
+  box-shadow: 0 0 14px rgba(74, 222, 128, 0.25);
+}
+
+.clipnu-region-box.frame1.active {
+  border-color: #22c55e;
+  box-shadow: 0 0 20px rgba(74, 222, 128, 0.5);
+}
+
+.clipnu-region-box.frame2 {
+  border: 2px solid #38bdf8;
+  background-color: rgba(56, 189, 248, 0.12);
+  box-shadow: 0 0 14px rgba(56, 189, 248, 0.25);
+}
+
+.clipnu-region-box.frame2.active {
+  border-color: #0284c7;
+  box-shadow: 0 0 20px rgba(56, 189, 248, 0.5);
+}
+
+/* Top-Left Minimal Frame Tag (Figma reference: • Frame 1 / • Frame 2) */
+.clipnu-region-tag {
+  position: absolute;
+  top: -22px;
+  left: 0;
+  font-size: 12px;
+  font-weight: 500;
+  color: #ffffff;
+  text-shadow: 0 1px 4px rgba(0, 0, 0, 0.9);
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  pointer-events: none;
+  user-select: none;
+  white-space: nowrap;
+}
+
+.clipnu-tag-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+}
+
+.clipnu-region-tag.frame1 .clipnu-tag-dot {
+  background-color: #4ade80;
+  box-shadow: 0 0 6px #4ade80;
+}
+
+.clipnu-region-tag.frame2 .clipnu-tag-dot {
+  background-color: #38bdf8;
+  box-shadow: 0 0 6px #38bdf8;
+}
+
+/* Top-Right Remove Cross Button (Figma reference) */
+.clipnu-region-close-btn {
+  position: absolute;
+  top: -9px;
+  right: -9px;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  border: 1.5px solid #18181b;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  z-index: 25;
+  padding: 0;
+  transition: transform 0.15s, box-shadow 0.15s;
+  pointer-events: auto;
+}
+
+.clipnu-region-close-btn:hover {
+  transform: scale(1.18);
+  box-shadow: 0 0 8px rgba(0, 0, 0, 0.6);
+}
+
+.clipnu-region-close-btn.frame1 {
+  background-color: #4ade80;
+  color: #09090b;
+}
+
+.clipnu-region-close-btn.frame2 {
+  background-color: #38bdf8;
+  color: #09090b;
+}
+
+/* Resize Handles (8 directions) */
+.clipnu-resize-handle {
+  position: absolute;
+  width: 9px;
+  height: 9px;
+  background-color: #ffffff;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.5);
+  border-radius: 2px;
+  z-index: 15;
+  pointer-events: auto;
+}
+
+.clipnu-region-box.frame1 .clipnu-resize-handle {
+  border: 1.5px solid #16a34a;
+}
+
+.clipnu-region-box.frame2 .clipnu-resize-handle {
+  border: 1.5px solid #0284c7;
+}
+
+.clipnu-resize-handle.nw {
+  top: -5px;
+  left: -5px;
+  cursor: nwse-resize;
+}
+.clipnu-resize-handle.n {
+  top: -5px;
+  left: calc(50% - 5px);
+  cursor: ns-resize;
+}
+.clipnu-resize-handle.ne {
+  top: -5px;
+  right: -5px;
+  cursor: nesw-resize;
+}
+.clipnu-resize-handle.e {
+  top: calc(50% - 5px);
+  right: -5px;
+  cursor: ew-resize;
+}
+.clipnu-resize-handle.se {
+  bottom: -5px;
+  right: -5px;
+  cursor: nwse-resize;
+}
+.clipnu-resize-handle.s {
+  bottom: -5px;
+  left: calc(50% - 5px);
+  cursor: ns-resize;
+}
+.clipnu-resize-handle.sw {
+  bottom: -5px;
+  left: -5px;
+  cursor: nesw-resize;
+}
+.clipnu-resize-handle.w {
+  top: calc(50% - 5px);
+  left: -5px;
+  cursor: ew-resize;
+}
+
+/* In-progress drawing rectangle */
+.clipnu-drawing-box {
+  position: absolute;
+  box-sizing: border-box;
+  pointer-events: none;
+  border-radius: 2px;
+}
+
+.clipnu-drawing-box.frame1 {
+  border: 2px dashed #4ade80;
+  background-color: rgba(74, 222, 128, 0.18);
+}
+
+.clipnu-drawing-box.frame2 {
+  border: 2px dashed #38bdf8;
+  background-color: rgba(56, 189, 248, 0.18);
+}
+
+/* ========================================================================= */
+/* RECORDING STATE STYLES (Recording state.png)                              */
+/* ========================================================================= */
+.clipnu-status-frame {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  font-weight: 500;
+  color: #e4e4e7;
+}
+
+.clipnu-status-frame .frame-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+}
+
+.clipnu-status-frame.frame1 .frame-dot {
+  background-color: #4ade80;
+  box-shadow: 0 0 6px rgba(74, 222, 128, 0.6);
+}
+
+.clipnu-status-frame.frame2 .frame-dot {
+  background-color: #38bdf8;
+  box-shadow: 0 0 6px rgba(56, 189, 248, 0.6);
+}
+
+.clipnu-recording-phone-wrap {
+  margin-top: 14px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+}
+
+/* Zero-GPU Recording Status Card (Replaces heavy canvas PhonePreview during recording) */
+.clipnu-recording-status-card {
+  margin-top: 18px;
+  background: linear-gradient(180deg, #18181b 0%, #111113 100%);
+  border: 1px solid #27272a;
+  border-radius: 14px;
+  padding: 28px 20px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 12px;
+  box-sizing: border-box;
+}
+
+.clipnu-recording-live-pulse-ring {
+  width: 48px;
+  height: 48px;
+  border-radius: 50%;
+  background: rgba(239, 68, 68, 0.15);
+  border: 1.5px solid rgba(239, 68, 68, 0.4);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  animation: pulse 1.5s infinite;
+}
+
+.clipnu-recording-pulse-core {
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background-color: #ef4444;
+  box-shadow: 0 0 16px rgba(239, 68, 68, 0.9);
+}
+
+.clipnu-recording-status-title {
+  font-size: 16px;
+  font-weight: 600;
+  color: #ffffff;
+  letter-spacing: -0.01em;
+}
+
+.clipnu-recording-status-desc {
+  font-size: 13px;
+  color: #a1a1aa;
+  line-height: 1.45;
+  max-width: 300px;
+}
+
+.clipnu-recording-active-regions {
+  display: flex;
+  gap: 10px;
+  margin-top: 6px;
+}
+
+.clipnu-recording-region-pill {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  font-weight: 500;
+  padding: 5px 12px;
+  border-radius: 9999px;
+  background-color: #27272a;
+  color: #ffffff;
+}
+
+.clipnu-recording-region-pill.frame1 .clipnu-region-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background-color: #4ade80;
+  box-shadow: 0 0 6px #4ade80;
+}
+
+.clipnu-recording-region-pill.frame2 .clipnu-region-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background-color: #38bdf8;
+  box-shadow: 0 0 6px #38bdf8;
+}
+
+/* ========================================================================= */
+/* REVIEW / CLIP PREVIEW WORKSPACE STYLES (Clip preview.png)                 */
+/* ========================================================================= */
+.clipnu-review-workspace {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  padding: 4px 0 20px;
+}
+
+.clipnu-review-heading {
+  font-size: 16px;
+  font-weight: 600;
+  color: #ffffff;
+  margin: 0;
+  letter-spacing: -0.01em;
+}
+
+.clipnu-review-header-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.clipnu-review-specs-tag {
+  font-size: 11px;
+  font-weight: 500;
+  color: #4ade80;
+  background-color: rgba(74, 222, 128, 0.1);
+  border: 1px solid rgba(74, 222, 128, 0.25);
+  border-radius: 9999px;
+  padding: 2px 8px;
+  letter-spacing: 0.01em;
+}
+
+.clipnu-review-phone-wrap {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+}
+
+.clipnu-ratio-group {
+  margin-top: 2px;
+}
+
+.clipnu-ratio-options {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.clipnu-ratio-icon-btn {
+  width: 36px;
+  height: 46px;
+  background-color: #222224;
+  border: 1px solid #333336;
+  border-radius: 8px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: border-color 0.15s, background-color 0.15s, box-shadow 0.15s;
+  padding: 0;
+}
+
+.clipnu-ratio-icon-btn:hover {
+  border-color: #52525b;
+  background-color: #28282b;
+}
+
+.clipnu-ratio-icon-btn.selected {
+  border-color: #4ade80;
+  background-color: rgba(74, 222, 128, 0.08);
+  box-shadow: 0 0 8px rgba(74, 222, 128, 0.25);
+}
+
+.clipnu-ratio-phone-glyph {
+  width: 17px;
+  height: 28px;
+  border: 1.5px solid #a1a1aa;
+  border-radius: 3px;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  background-color: #18181b;
+}
+
+.clipnu-ratio-icon-btn.selected .clipnu-ratio-phone-glyph {
+  border-color: #4ade80;
+}
+
+.glyph-divider {
+  height: 1px;
+  background-color: #52525b;
+  width: 100%;
+}
+
+.clipnu-ratio-icon-btn.selected .glyph-divider {
+  background-color: #4ade80;
+}
+
+.glyph-slice.glyph-50 {
+  height: 50%;
+}
+
+.glyph-slice.glyph-30 {
+  height: 30%;
+}
+
+.glyph-slice.glyph-70 {
+  height: 70%;
+}
+
+.clipnu-review-caption-row {
+  display: flex;
+  gap: 16px;
+  align-items: flex-start;
+}
+
+.clipnu-caption-col {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.clipnu-color-col {
+  width: 152px;
+  flex-shrink: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.clipnu-review-bottom-actions {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  margin-top: 6px;
+}
+
+.clipnu-review-refresh-btn {
+  flex: 1;
+  height: 44px;
+  background-color: var(--md-sys-color-surface-container, #202025);
+  border: 1px solid var(--md-sys-color-outline, #3c3c44);
+  border-radius: var(--md-sys-shape-sm, 8px);
+  color: var(--md-sys-color-on-surface, #f4f4f5);
+  font-size: 13.5px;
+  font-weight: 600;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  cursor: pointer;
+  transition: background-color 0.15s, border-color 0.15s, color 0.15s;
+}
+
+.clipnu-review-refresh-btn:hover {
+  background-color: rgba(239, 68, 68, 0.1);
+  border-color: rgba(239, 68, 68, 0.45);
+  color: #fca5a5;
+}
+
+.clipnu-review-refresh-btn svg {
+  color: var(--md-sys-color-on-surface-variant, #a1a1aa);
+  transition: color 0.15s;
+}
+
+.clipnu-review-refresh-btn:hover svg {
+  color: var(--md-sys-color-error, #ef4444);
+}
+
+.clipnu-review-bottom-actions .clipnu-save-clip-btn {
+  flex: 1.4;
+  height: 44px;
+  margin-top: 0;
+  padding: 0;
+  font-size: 14px;
+  font-weight: 700;
+}
+
+/* ========================================================================= */
+/* SAVED CLIPS 2-COLUMN M3 GRID                                              */
+/* ========================================================================= */
+.clipnu-saved-grid {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 14px;
+}
+
+.clipnu-saved-card-shell {
+  display: flex;
+  flex-direction: column;
+  background-color: var(--md-sys-color-surface-container, #202025);
+  border: 1px solid var(--md-sys-color-outline-variant, #2c2c33);
+  border-radius: var(--md-sys-shape-md, 12px);
+  overflow: hidden;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.35);
+  transition: border-color 0.15s, transform 0.15s;
+}
+
+.clipnu-saved-card-shell:hover {
+  border-color: var(--md-sys-color-outline, #3c3c44);
+}
+
+.clipnu-saved-grid-card {
+  position: relative;
+  aspect-ratio: 9 / 16;
+  overflow: hidden;
+  background-color: var(--md-sys-color-surface-container-low, #1b1b1f);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.clipnu-saved-card-meta {
+  padding: 8px 10px 4px 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.clipnu-saved-card-title {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--md-sys-color-on-surface, #f4f4f5);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  margin: 0;
+}
+
+.clipnu-saved-card-date {
+  font-size: 10.5px;
+  color: var(--md-sys-color-on-surface-variant, #a1a1aa);
+}
+
+.clipnu-saved-card-footer-actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 4px 6px 6px 6px;
+  border-top: 1px solid var(--md-sys-color-outline-variant, #2c2c33);
+  background: var(--md-sys-color-surface-container-low, #1b1b1f);
+}
+
+.clipnu-saved-grid-thumb {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.clipnu-saved-grid-placeholder {
+  width: 100%;
+  height: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: #71717a;
+  font-size: 12px;
+}
+
+.clipnu-saved-play-btn {
+  position: absolute;
+  width: 38px;
+  height: 38px;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.88);
+  color: #09090b;
+  border: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: transform 0.15s, background-color 0.15s;
+  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.5);
+}
+
+.clipnu-saved-play-btn:hover {
+  transform: scale(1.1);
+  background: #ffffff;
+}
+
+.clipnu-saved-card-actions {
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  right: 0;
+  padding: 8px 10px;
+  background: linear-gradient(to top, rgba(0, 0, 0, 0.85), transparent);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.clipnu-saved-action-btn {
+  background: transparent;
+  border: none;
+  color: #4ade80;
+  cursor: pointer;
+  min-width: 32px;
+  min-height: 32px;
+  padding: 6px;
+  border-radius: 6px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition: transform 0.15s, color 0.15s, background-color 0.15s;
+}
+
+.clipnu-saved-action-btn:hover {
+  transform: scale(1.2);
+}
+
+.clipnu-saved-action-btn.delete {
+  color: var(--md-sys-color-on-surface-variant, #a1a1aa);
+}
+
+.clipnu-saved-action-btn.delete:hover {
+  background: rgba(239, 68, 68, 0.16);
+  color: var(--md-sys-color-error, #ef4444);
+}
+
+.clipnu-saved-dur-tag {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  background: rgba(0, 0, 0, 0.75);
+  color: #ffffff;
+  font-size: 9px;
+  font-family: ui-monospace, monospace;
+  padding: 2px 5px;
+  border-radius: 4px;
+  pointer-events: none;
+}
+
+/* ========================================================================== */
+/* STEP 04: VERTICAL COMPOSITION 1080×1920 PREVIEW & MODAL STYLES            */
+/* ========================================================================== */
+
+.clipnu-composed-screen-wrap {
+  width: 100%;
+  height: 100%;
+  position: relative;
+  overflow: hidden;
+  background-color: #000000;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.clipnu-composed-screen-video {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  border-radius: 20px;
+  display: block;
+}
+
+.clipnu-saved-success-pill {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  background: rgba(74, 222, 128, 0.12);
+  border: 1px solid rgba(74, 222, 128, 0.35);
+  color: #4ade80;
+  font-size: 13px;
+  font-weight: 600;
+  padding: 10px 18px;
+  border-radius: 9999px;
+  user-select: none;
+}
+
+.clipnu-saved-success-icon {
+  font-size: 14px;
+  font-weight: 800;
+}
+
+.clipnu-save-clip-btn.rendering {
+  opacity: 0.85;
+  cursor: wait;
+}
+
+.clipnu-rendering-status-row {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+}
+
+.clipnu-btn-spinner {
+  width: 13px;
+  height: 13px;
+  border: 2px solid rgba(15, 23, 42, 0.25);
+  border-top-color: #0f172a;
+  border-radius: 50%;
+  display: inline-block;
+  animation: clipnu-spin 0.8s linear infinite;
+}
+
+@keyframes clipnu-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.clipnu-render-error-alert {
+  margin-top: 8px;
+  padding: 8px 12px;
+  background: rgba(239, 68, 68, 0.15);
+  border: 1px solid rgba(239, 68, 68, 0.35);
+  border-radius: 6px;
+  color: #fca5a5;
+  font-size: 11px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.clipnu-render-error-icon {
+  font-size: 12px;
+  flex-shrink: 0;
+}
+
+.clipnu-render-error-text {
+  line-height: 1.3;
+}
+
+
+/* SAVED CLIPS 1080×1920 VIDEO PLAYBACK MODAL */
+.clipnu-saved-modal-backdrop {
+  position: fixed;
+  inset: 0;
+  width: 100vw;
+  height: 100vh;
+  background: rgba(0, 0, 0, 0.9);
+  z-index: 2147483647;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  backdrop-filter: blur(8px);
+  padding: 24px;
+  user-select: none;
+  pointer-events: auto !important;
+  box-sizing: border-box;
+}
+
+/* Top-Right Action Group: Download + Close side-by-side */
+.clipnu-saved-modal-top-actions {
+  position: fixed;
+  top: 20px;
+  right: 28px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  z-index: 2147483647;
+  pointer-events: auto !important;
+}
+
+.clipnu-saved-modal-top-download-btn {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 9px 20px;
+  background: #4ade80;
+  color: #09090b;
+  border: none;
+  border-radius: 9999px;
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  font-size: 13.5px;
+  font-weight: 700;
+  cursor: pointer;
+  box-shadow: 0 4px 14px rgba(74, 222, 128, 0.4);
+  transition: all 0.15s ease;
+  pointer-events: auto !important;
+}
+
+.clipnu-saved-modal-top-download-btn:hover {
+  background: #22c55e;
+  transform: translateY(-1px);
+  box-shadow: 0 6px 20px rgba(74, 222, 128, 0.55);
+}
+
+.clipnu-saved-modal-top-download-btn:active {
+  transform: translateY(0);
+}
+
+.clipnu-saved-modal-top-close-btn {
+  background: rgba(30, 30, 34, 0.85);
+  border: 1.5px solid rgba(255, 255, 255, 0.22);
+  color: #ffffff;
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition: all 0.15s ease;
+  padding: 0;
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.6);
+  pointer-events: auto !important;
+}
+
+.clipnu-saved-modal-top-close-btn:hover {
+  background: rgba(255, 255, 255, 0.25);
+  transform: scale(1.08);
+}
+
+.clipnu-saved-modal-container {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  max-width: 90vw;
+  max-height: 94vh;
+  position: relative;
+  pointer-events: auto !important;
+}
+
+.clipnu-saved-modal-preview-box {
+  max-height: 86vh;
+  width: auto;
+  aspect-ratio: 9 / 16;
+  background: #000000;
+  border-radius: 20px;
+  overflow: hidden;
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.85);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  position: relative;
+  pointer-events: auto !important;
+}
+
+.clipnu-saved-modal-video {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  display: block;
+  background: #000000;
+  border-radius: 20px;
+  pointer-events: auto !important;
+}
+
+/* DOWNLOAD OPTIONS MODAL & REMASTER PROGRESS */
+.clipnu-download-modal-backdrop {
+  position: fixed;
+  inset: 0;
+  width: 100vw;
+  height: 100vh;
+  background: rgba(0, 0, 0, 0.82);
+  z-index: 2147483647;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  backdrop-filter: blur(6px);
+  padding: 20px;
+  user-select: none;
+  pointer-events: auto !important;
+  box-sizing: border-box;
+}
+
+.clipnu-download-dialog {
+  background: #141416;
+  border: 1px solid rgba(255, 255, 255, 0.15);
+  border-radius: 20px;
+  padding: 28px 24px;
+  width: 100%;
+  max-width: 440px;
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.9), 0 0 0 1px rgba(255, 255, 255, 0.05);
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+  animation: clipnuDialogFadeIn 0.18s ease-out;
+}
+
+@keyframes clipnuDialogFadeIn {
+  from {
+    opacity: 0;
+    transform: scale(0.96) translateY(4px);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1) translateY(0);
+  }
+}
+
+.clipnu-download-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.clipnu-download-title {
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  font-size: 18px;
+  font-weight: 700;
+  color: #ffffff;
+  margin: 0;
+}
+
+.clipnu-download-subtitle {
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  font-size: 12px;
+  color: rgba(255, 255, 255, 0.55);
+  margin: 2px 0 0 0;
+}
+
+.clipnu-download-close-btn {
+  background: transparent;
+  border: none;
+  color: rgba(255, 255, 255, 0.5);
+  cursor: pointer;
+  padding: 4px;
+  border-radius: 8px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition: all 0.12s ease;
+}
+
+.clipnu-download-close-btn:hover {
+  color: #ffffff;
+  background: rgba(255, 255, 255, 0.1);
+}
+
+.clipnu-download-deblur-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 10px 14px;
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  border-radius: 12px;
+  gap: 12px;
+}
+
+.clipnu-download-deblur-label-col {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.clipnu-download-deblur-label {
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  font-size: 13px;
+  font-weight: 600;
+  color: #f4f4f5;
+}
+
+.clipnu-download-deblur-hint {
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  font-size: 11px;
+  color: rgba(255, 255, 255, 0.45);
+}
+
+.clipnu-download-deblur-toggle {
+  display: flex;
+  gap: 4px;
+  background: rgba(0, 0, 0, 0.45);
+  padding: 3px;
+  border-radius: 8px;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.clipnu-download-pill-btn {
+  background: transparent;
+  border: none;
+  color: #a1a1aa;
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  font-size: 11.5px;
+  font-weight: 600;
+  padding: 4px 10px;
+  border-radius: 6px;
+  cursor: pointer;
+  transition: all 0.15s ease;
+  white-space: nowrap;
+}
+
+.clipnu-download-pill-btn:hover {
+  color: #ffffff;
+}
+
+.clipnu-download-pill-btn.active {
+  background: #4ade80;
+  color: #09090b;
+  box-shadow: 0 1px 4px rgba(74, 222, 128, 0.35);
+}
+
+.clipnu-download-cards {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.clipnu-download-card {
+  display: flex;
+  align-items: flex-start;
+  gap: 14px;
+  padding: 16px;
+  background: rgba(255, 255, 255, 0.04);
+  border: 1.5px solid rgba(255, 255, 255, 0.1);
+  border-radius: 14px;
+  cursor: pointer;
+  transition: all 0.15s ease;
+  text-align: left;
+  position: relative;
+  overflow: hidden;
+}
+
+.clipnu-download-card:hover {
+  background: rgba(255, 255, 255, 0.08);
+  border-color: rgba(255, 255, 255, 0.25);
+  transform: translateY(-1px);
+}
+
+.clipnu-download-card.primary {
+  background: rgba(74, 222, 128, 0.08);
+  border-color: rgba(74, 222, 128, 0.35);
+}
+
+.clipnu-download-card.primary:hover {
+  background: rgba(74, 222, 128, 0.14);
+  border-color: #4ade80;
+  box-shadow: 0 4px 20px rgba(74, 222, 128, 0.2);
+}
+
+.clipnu-download-icon-box {
+  width: 40px;
+  height: 40px;
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.08);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 20px;
+  flex-shrink: 0;
+}
+
+.clipnu-download-card.primary .clipnu-download-icon-box {
+  background: rgba(74, 222, 128, 0.2);
+  color: #4ade80;
+}
+
+.clipnu-download-card-body {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.clipnu-download-card-header {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.clipnu-download-card-title {
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  font-size: 15px;
+  font-weight: 700;
+  color: #ffffff;
+  margin: 0;
+}
+
+.clipnu-download-card-badge {
+  font-size: 10px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+  padding: 2px 7px;
+  background: #4ade80;
+  color: #09090b;
+  border-radius: 9999px;
+}
+
+.clipnu-download-card-badge.secondary {
+  background: rgba(255, 255, 255, 0.15);
+  color: #ffffff;
+}
+
+.clipnu-download-card-badge.instant {
+  background: rgba(255, 255, 255, 0.1);
+  color: #a1a1aa;
+}
+
+.clipnu-download-card-desc {
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  font-size: 12.5px;
+  color: rgba(255, 255, 255, 0.65);
+  margin: 0;
+  line-height: 1.35;
+}
+
+/* REMASTER PROGRESS STATE */
+.clipnu-remaster-box {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 16px;
+  padding: 12px 0;
+}
+
+.clipnu-remaster-spinner-text {
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  font-size: 16px;
+  font-weight: 700;
+  color: #ffffff;
+  text-align: center;
+}
+
+.clipnu-remaster-subtext {
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  font-size: 12.5px;
+  color: rgba(255, 255, 255, 0.6);
+  text-align: center;
+}
+
+.clipnu-remaster-progress-track {
+  width: 100%;
+  height: 8px;
+  background: rgba(255, 255, 255, 0.1);
+  border-radius: 9999px;
+  overflow: hidden;
+  position: relative;
+}
+
+.clipnu-remaster-progress-fill {
+  height: 100%;
+  background: linear-gradient(90deg, #4ade80, #22c55e);
+  border-radius: 9999px;
+  transition: width 0.15s ease-out;
+}
+
+/* ========================================================================= */
+/* UX AUDIT PART 1 IMPROVEMENTS                                              */
+/* ========================================================================= */
+
+/* Nudge pulse for Frame 1 pill on first use (glow-only so button text never wobbles) */
+@keyframes clipnuNudgeGlow {
+  0%, 100% {
+    box-shadow: 0 0 0 2px rgba(74, 222, 128, 0.16);
+  }
+  50% {
+    box-shadow: 0 0 0 4px rgba(74, 222, 128, 0.36);
+  }
+}
+
+.clipnu-pill-btn.nudge-pulse,
+.clipnu-frame-card-btn.nudge-pulse {
+  border-color: rgba(74, 222, 128, 0.55);
+  animation: clipnuNudgeGlow 2s ease-in-out infinite;
+}
+
+/* Prominent Frame Picker Section */
+.clipnu-frame-picker-section {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-bottom: 16px;
+}
+
+.clipnu-frame-picker-header {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.clipnu-frame-picker-label {
+  font-size: 12.5px;
+  font-weight: 600;
+  color: #e4e4e7;
+}
+
+.clipnu-frame-picker-sub {
+  font-size: 11px;
+  color: #a1a1aa;
+}
+
+.clipnu-frame-picker-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+
+.clipnu-frame-card-btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 11px 12px;
+  border-radius: 10px;
+  background: #222226;
+  border: 1.5px solid #38383f;
+  color: #f4f4f5;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: border-color 0.15s, background-color 0.15s, color 0.15s, transform 0.1s;
+}
+
+.clipnu-frame-card-btn:hover {
+  background: #2a2a30;
+  border-color: #71717a;
+  color: #ffffff;
+}
+
+.clipnu-frame-card-btn:active {
+  transform: scale(0.98);
+}
+
+.clipnu-frame-card-icon {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  opacity: 0.85;
+}
+
+.clipnu-frame-card-btn.frame1-btn.selecting,
+.clipnu-frame-card-btn.frame1-btn.selected {
+  background: rgba(74, 222, 128, 0.14);
+  border-color: #4ade80;
+  color: #4ade80;
+}
+
+.clipnu-frame-card-btn.frame2-btn.selecting,
+.clipnu-frame-card-btn.frame2-btn.selected {
+  background: rgba(56, 189, 248, 0.14);
+  border-color: #38bdf8;
+  color: #38bdf8;
+}
+
+/* Library Inline Editor Header & Edit Card Button */
+.clipnu-library-edit-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 12px;
+}
+
+.clipnu-back-to-library-btn {
+  background: #222226;
+  border: 1px solid #38383f;
+  border-radius: 9999px;
+  color: #e4e4e7;
+  font-size: 12.5px;
+  font-weight: 600;
+  padding: 6px 14px;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  transition: background-color 0.15s, border-color 0.15s, color 0.15s;
+}
+
+.clipnu-back-to-library-btn:hover:not(:disabled) {
+  background: #2c2c32;
+  border-color: #4ade80;
+  color: #ffffff;
+}
+
+.clipnu-back-to-library-btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.clipnu-library-edit-badge {
+  font-size: 11px;
+  font-weight: 600;
+  color: #38bdf8;
+  background: rgba(56, 189, 248, 0.12);
+  border: 1px solid rgba(56, 189, 248, 0.3);
+  border-radius: 9999px;
+  padding: 3px 10px;
+}
+
+.clipnu-saved-action-btn.edit {
+  color: #38bdf8;
+}
+
+.clipnu-saved-action-btn.edit:hover {
+  background: rgba(56, 189, 248, 0.22);
+  color: #7dd3fc;
+}
+
+/* ========================================================================= */
+/* ACCESSIBILITY, SAFETY & EDITOR CONTROLS                                   */
+/* ========================================================================= */
+.clipnu-overlay-wrapper :focus-visible,
+.clipnu-saved-modal-backdrop :focus-visible,
+.clipnu-download-modal-backdrop :focus-visible {
+  outline: 2px solid #4ade80;
+  outline-offset: 2px;
+}
+
+button.clipnu-download-card {
+  width: 100%;
+  text-align: left;
+  font: inherit;
+}
+
+.clipnu-swap-frames-btn {
+  background: #222226;
+  border: 1px solid #3f3f46;
+  border-radius: 9999px;
+  color: #e4e4e7;
+  font-size: 11.5px;
+  font-weight: 600;
+  padding: 4px 10px;
+  cursor: pointer;
+  transition: background-color 0.15s, border-color 0.15s, color 0.15s;
+}
+
+.clipnu-swap-frames-btn:hover {
+  background: #2c2c32;
+  border-color: #38bdf8;
+  color: #38bdf8;
+}
+
+.clipnu-zoom-toolbar {
+  position: absolute;
+  top: 8px;
+  left: 8px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  z-index: 25;
+}
+
+.clipnu-zoom-scale-pill {
+  background: rgba(15, 23, 42, 0.85);
+  border: 1px solid rgba(56, 189, 248, 0.5);
+  color: #e0f2fe;
+  font-size: 10.5px;
+  font-weight: 700;
+  font-family: ui-monospace, monospace;
+  padding: 2px 7px;
+  border-radius: 9999px;
+  pointer-events: none;
+}
+
+.clipnu-zoom-reset-btn {
+  background: rgba(15, 23, 42, 0.88);
+  border: 1px solid rgba(255, 255, 255, 0.3);
+  color: #ffffff;
+  font-size: 10.5px;
+  font-weight: 600;
+  padding: 2px 8px;
+  border-radius: 9999px;
+  cursor: pointer;
+  transition: background-color 0.15s, border-color 0.15s;
+}
+
+.clipnu-zoom-reset-btn:hover {
+  background: #ef4444;
+  border-color: #ef4444;
+}
+
+.clipnu-delete-confirm-row {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  width: 100%;
+  justify-content: space-between;
+}
+
+.clipnu-delete-confirm-yes {
+  flex: 1;
+  background: #ef4444;
+  border: none;
+  border-radius: 6px;
+  color: #ffffff;
+  font-size: 11px;
+  font-weight: 700;
+  padding: 5px 8px;
+  cursor: pointer;
+}
+
+.clipnu-delete-confirm-yes:hover {
+  background: #dc2626;
+}
+
+.clipnu-delete-confirm-no {
+  background: rgba(255, 255, 255, 0.14);
+  border: none;
+  border-radius: 6px;
+  color: #ffffff;
+  font-size: 11px;
+  font-weight: 700;
+  padding: 5px 8px;
+  cursor: pointer;
+}
+
+.clipnu-delete-confirm-no:hover {
+  background: rgba(255, 255, 255, 0.25);
+}
+
+.clipnu-discard-confirm-group {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.clipnu-discard-confirm-btn {
+  background: #ef4444;
+  border: none;
+  border-radius: 8px;
+  color: #ffffff;
+  font-size: 12.5px;
+  font-weight: 700;
+  padding: 10px 14px;
+  cursor: pointer;
+}
+
+.clipnu-discard-confirm-btn:hover {
+  background: #dc2626;
+}
+
+.clipnu-discard-cancel-btn {
+  background: #27272a;
+  border: 1px solid #3f3f46;
+  border-radius: 8px;
+  color: #e4e4e7;
+  font-size: 12.5px;
+  font-weight: 600;
+  padding: 10px 12px;
+  cursor: pointer;
+}
+
+/* M3 Segmented Button for Caption Color */
+.clipnu-m3-segmented {
+  display: flex;
+  width: 100%;
+  box-sizing: border-box;
+  background: var(--md-sys-color-surface-container-low, #1b1b1f);
+  border: 1px solid var(--md-sys-color-outline, #3c3c44);
+  border-radius: var(--md-sys-shape-full, 9999px);
+  padding: 3px;
+  gap: 2px;
+}
+
+.clipnu-m3-segment-btn {
+  flex: 1;
+  min-width: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  padding: 7px 8px;
+  white-space: nowrap;
+  border: none;
+  border-radius: var(--md-sys-shape-full, 9999px);
+  background: transparent;
+  color: var(--md-sys-color-on-surface-variant, #a1a1aa);
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background-color 0.15s, color 0.15s;
+}
+
+.clipnu-m3-segment-btn:hover {
+  color: var(--md-sys-color-on-surface, #f4f4f5);
+  background: rgba(255, 255, 255, 0.06);
+}
+
+.clipnu-m3-segment-btn.selected {
+  background: var(--md-sys-color-surface-container-high, #2a2a30);
+  color: #ffffff;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.4);
+}
+
+.clipnu-discard-cancel-btn:hover {
+  background: #3f3f46;
+}
+
+/* Clipki Lime Primary CTA Gradient */
+.clipnu-clip-now-btn:not(:disabled),
+.clipnu-save-clip-btn:not(:disabled) {
+  background: linear-gradient(135deg, #b6ff00 0%, #39e75f 100%);
+  color: #052e16;
+}
+
+.clipnu-clip-now-btn:hover:not(:disabled),
+.clipnu-save-clip-btn:hover:not(:disabled) {
+  background: linear-gradient(135deg, #c7ff33 0%, #4df070 100%);
+}
+
+/* Editable Clip Title Input */
+.clipnu-title-field {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  margin-bottom: 12px;
+}
+
+.clipnu-title-input {
+  width: 100%;
+  box-sizing: border-box;
+  background-color: var(--md-sys-color-surface-container-low, #1b1b1f);
+  border: 1px solid var(--md-sys-color-outline, #3c3c44);
+  border-radius: var(--md-sys-shape-sm, 8px);
+  color: var(--md-sys-color-on-surface, #f4f4f5);
+  font-size: 12.5px;
+  font-weight: 500;
+  padding: 8px 10px;
+  outline: none;
+  font-family: inherit;
+  transition: border-color 0.15s;
+}
+
+.clipnu-title-input:focus {
+  border-color: var(--md-sys-color-primary, #39e75f);
+}
+
+/* Settings Tab Button */
+.clipnu-tab-settings {
+  margin-left: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+/* Settings View */
+.clipnu-settings-view {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  padding-bottom: 12px;
+}
+
+.clipnu-settings-section {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.clipnu-settings-heading {
+  font-size: 11px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--md-sys-color-on-surface-variant, #a1a1aa);
+  margin: 0 2px;
+}
+
+.clipnu-settings-card {
+  background: var(--md-sys-color-surface-container, #202025);
+  border: 1px solid var(--md-sys-color-outline-variant, #2c2c33);
+  border-radius: var(--md-sys-shape-md, 12px);
+  padding: 12px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.clipnu-settings-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.clipnu-settings-row.stacked {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 8px;
+}
+
+.clipnu-settings-label-col {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.clipnu-settings-label {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--md-sys-color-on-surface, #f4f4f5);
+}
+
+.clipnu-settings-sub {
+  font-size: 11.5px;
+  color: var(--md-sys-color-on-surface-variant, #a1a1aa);
+}
+
+.clipnu-settings-divider {
+  height: 1px;
+  background: var(--md-sys-color-outline-variant, #2c2c33);
+}
+
+/* M3 Switch */
+.clipnu-switch {
+  width: 44px;
+  height: 24px;
+  border-radius: 9999px;
+  border: 1.5px solid var(--md-sys-color-outline, #3c3c44);
+  background: var(--md-sys-color-surface-container-low, #1b1b1f);
+  padding: 2px;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  flex-shrink: 0;
+  transition: background-color 0.2s, border-color 0.2s;
+}
+
+.clipnu-switch.on {
+  background: #39e75f;
+  border-color: #39e75f;
+}
+
+.clipnu-switch-thumb {
+  width: 17px;
+  height: 17px;
+  border-radius: 50%;
+  background: #a1a1aa;
+  transition: transform 0.2s, background-color 0.2s;
+}
+
+.clipnu-switch.on .clipnu-switch-thumb {
+  transform: translateX(20px);
+  background: #052e16;
+}
+
+.clipnu-shortcuts-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.clipnu-shortcut-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 12px;
+  color: var(--md-sys-color-on-surface-variant, #a1a1aa);
+}
+
+.clipnu-settings-secondary-btn {
+  background: var(--md-sys-color-surface-container-high, #2a2a30);
+  border: 1px solid var(--md-sys-color-outline, #3c3c44);
+  border-radius: 8px;
+  color: var(--md-sys-color-on-surface, #f4f4f5);
+  font-size: 12px;
+  font-weight: 600;
+  padding: 6px 12px;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background-color 0.15s, border-color 0.15s;
+}
+
+.clipnu-settings-secondary-btn:hover:not(:disabled) {
+  border-color: var(--md-sys-color-primary, #39e75f);
+}
+
+.clipnu-settings-secondary-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.clipnu-settings-danger-btn {
+  background: #ef4444;
+  border: none;
+  border-radius: 8px;
+  color: #ffffff;
+  font-size: 12px;
+  font-weight: 700;
+  padding: 6px 12px;
+  cursor: pointer;
+}
+
+.clipnu-settings-footer {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin-top: 4px;
+}
+
+.clipnu-settings-privacy-note {
+  font-size: 11px;
+  color: var(--md-sys-color-on-surface-variant, #a1a1aa);
+  text-align: center;
+  margin: 0;
+}
+
+/* Disabled Feedback CTA at Bottom of Settings */
+.clipnu-feedback-box {
+  background: var(--md-sys-color-surface-container-low, #1b1b1f);
+  border: 1px dashed var(--md-sys-color-outline, #3c3c44);
+  border-radius: var(--md-sys-shape-md, 12px);
+  padding: 12px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.clipnu-feedback-cta {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 10px 14px;
+  border-radius: 10px;
+  border: 1px solid var(--md-sys-color-outline, #3c3c44);
+  background: var(--md-sys-color-surface-container-high, #2a2a30);
+  color: var(--md-sys-color-on-surface-variant, #a1a1aa);
+  font-size: 13px;
+  font-weight: 600;
+  cursor: not-allowed;
+  opacity: 0.6;
+}
+
+.clipnu-feedback-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.clipnu-feedback-sub {
+  font-size: 11px;
+  color: var(--md-sys-color-on-surface-variant, #a1a1aa);
+  margin: 0;
+  line-height: 1.35;
+}
+
+/* ========================================================================= */
+/* MATERIAL DESIGN 3 LIGHT THEME                                             */
+/* ========================================================================= */
+.clipnu-overlay-wrapper.theme-light {
+  --md-sys-color-surface: #f8fafc;
+  --md-sys-color-surface-container-low: #ffffff;
+  --md-sys-color-surface-container: #f1f5f9;
+  --md-sys-color-surface-container-high: #e2e8f0;
+  --md-sys-color-primary: #16a34a;
+  --md-sys-color-on-primary: #ffffff;
+  --md-sys-color-secondary: #0284c7;
+  --md-sys-color-outline: #cbd5e1;
+  --md-sys-color-outline-variant: #e2e8f0;
+  --md-sys-color-on-surface: #0f172a;
+  --md-sys-color-on-surface-variant: #475569;
+  background-color: var(--md-sys-color-surface);
+  color: var(--md-sys-color-on-surface);
+  box-shadow: -8px 0 32px rgba(15, 23, 42, 0.16);
+}
+
+.clipnu-overlay-wrapper.theme-light .clipnu-header,
+.clipnu-overlay-wrapper.theme-light .clipnu-tabs {
+  background-color: #ffffff;
+  border-bottom-color: #e2e8f0;
+}
+
+.clipnu-overlay-wrapper.theme-light .clipnu-tab-btn {
+  color: #64748b;
+}
+
+.clipnu-overlay-wrapper.theme-light .clipnu-tab-btn.active {
+  color: #16a34a;
+}
+
+.clipnu-overlay-wrapper.theme-light .clipnu-tab-btn.active::after {
+  background-color: #16a34a;
+}
+
+.clipnu-overlay-wrapper.theme-light .clipnu-video-card,
+.clipnu-overlay-wrapper.theme-light .clipnu-storage-card,
+.clipnu-overlay-wrapper.theme-light .clipnu-frame-card-btn {
+  background-color: #ffffff;
+  border-color: #e2e8f0;
+  color: #0f172a;
+}
+
+.clipnu-overlay-wrapper.theme-light .clipnu-video-title,
+.clipnu-overlay-wrapper.theme-light .clipnu-connection-text,
+.clipnu-overlay-wrapper.theme-light .clipnu-control-label,
+.clipnu-overlay-wrapper.theme-light .clipnu-review-heading,
+.clipnu-overlay-wrapper.theme-light .clipnu-storage-count,
+.clipnu-overlay-wrapper.theme-light .clipnu-frame-picker-label {
+  color: #0f172a;
+}
+
+.clipnu-overlay-wrapper.theme-light .clipnu-caption-textarea {
+  background-color: #ffffff;
+  border-color: #cbd5e1;
+  color: #0f172a;
+}
+
+.clipnu-overlay-wrapper.theme-light .clipnu-m3-segment-btn.selected {
+  background: #ffffff;
+  color: #0f172a;
+  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.14);
+}
+
+.clipnu-overlay-wrapper.theme-light .clipnu-review-refresh-btn,
+.clipnu-overlay-wrapper.theme-light .clipnu-back-to-library-btn,
+.clipnu-overlay-wrapper.theme-light .clipnu-swap-frames-btn {
+  background-color: #ffffff;
+  border-color: #cbd5e1;
+  color: #0f172a;
+}
+
+.clipnu-overlay-wrapper.theme-light .clipnu-onboarding-card {
+  background: rgba(57, 231, 95, 0.12);
+  border-color: rgba(22, 163, 74, 0.35);
+}
+
+.clipnu-overlay-wrapper.theme-light .clipnu-onboarding-title {
+  color: #15803d;
+}
+
+.clipnu-overlay-wrapper.theme-light .clipnu-onboarding-step,
+.clipnu-overlay-wrapper.theme-light .clipnu-onboarding-step strong {
+  color: #0f172a;
+}
+
+.clipnu-overlay-wrapper.theme-light .clipnu-kbd-inline {
+  background: #e2e8f0;
+  border-color: #cbd5e1;
+  color: #0f172a;
+}
+
+.clipnu-overlay-wrapper.theme-light .clipnu-saved-card-footer-actions {
+  background: #ffffff;
+}
+
+/* Trim Clip Card */
+.clipnu-trim-card {
+  background: var(--md-sys-color-surface-container-low, #1b1b1f);
+  border: 1px solid var(--md-sys-color-outline-variant, #2c2c33);
+  border-radius: var(--md-sys-shape-md, 12px);
+  padding: 10px 12px;
+  margin-bottom: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.clipnu-trim-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.clipnu-trim-summary {
+  font-size: 11.5px;
+  font-family: ui-monospace, monospace;
+  font-variant-numeric: tabular-nums;
+  color: #4ade80;
+  font-weight: 600;
+}
+
+.clipnu-trim-sliders {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+
+.clipnu-trim-slider-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 11px;
+  color: var(--md-sys-color-on-surface-variant, #a1a1aa);
+}
+
+.clipnu-trim-slider-row input[type='range'] {
+  flex: 1;
+  accent-color: #4ade80;
+  cursor: pointer;
+  height: 4px;
+}
+
+/* First-Run Onboarding Card */
+.clipnu-onboarding-card {
+  background: linear-gradient(180deg, rgba(74, 222, 128, 0.08) 0%, rgba(74, 222, 128, 0.03) 100%);
+  border: 1px solid rgba(74, 222, 128, 0.25);
+  border-radius: 12px;
+  padding: 12px 14px;
+  margin-bottom: 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.clipnu-onboarding-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.clipnu-onboarding-title {
+  font-size: 13px;
+  font-weight: 700;
+  color: #4ade80;
+  letter-spacing: -0.01em;
+}
+
+.clipnu-onboarding-dismiss {
+  background: rgba(74, 222, 128, 0.15);
+  border: 1px solid rgba(74, 222, 128, 0.35);
+  color: #4ade80;
+  font-size: 11px;
+  font-weight: 600;
+  padding: 3px 10px;
+  border-radius: 9999px;
+  cursor: pointer;
+  transition: background-color 0.15s, color 0.15s;
+}
+
+.clipnu-onboarding-dismiss:hover {
+  background: #4ade80;
+  color: #09090b;
+}
+
+.clipnu-onboarding-steps {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+
+.clipnu-onboarding-step {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  font-size: 12px;
+  color: #d4d4d8;
+  line-height: 1.35;
+}
+
+.clipnu-onboarding-step strong {
+  color: #ffffff;
+}
+
+.clipnu-step-num {
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: rgba(74, 222, 128, 0.2);
+  color: #4ade80;
+  font-size: 11px;
+  font-weight: 700;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.clipnu-kbd-inline {
+  background: #27272a;
+  border: 1px solid #3f3f46;
+  border-radius: 4px;
+  padding: 1px 5px;
+  font-size: 10.5px;
+  font-family: ui-monospace, monospace;
+  color: #ffffff;
+}
+
+/* Frame Selection Helper Hint */
+.clipnu-frame-hint-banner {
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px dashed rgba(255, 255, 255, 0.14);
+  border-radius: 8px;
+  padding: 8px 12px;
+  margin-bottom: 12px;
+  font-size: 11.5px;
+  color: #a1a1aa;
+  line-height: 1.4;
+}
+
+/* Pre-record checklist & Full-width Clip Now CTA */
+.clipnu-ready-checklist {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  margin-bottom: 10px;
+  font-size: 12px;
+  color: #71717a;
+}
+
+.clipnu-checklist-item {
+  transition: color 0.15s;
+}
+
+.clipnu-checklist-item.done {
+  color: #4ade80;
+  font-weight: 600;
+}
+
+.clipnu-checklist-sep {
+  color: #52525b;
+}
+
+.clipnu-clip-now-btn.full-width {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 12px 20px;
+  font-size: 14.5px;
+  font-weight: 700;
+}
+
+.clipnu-record-dot-btn {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background-color: #dc2626;
+  flex-shrink: 0;
+}
+
+.clipnu-clip-now-btn:disabled .clipnu-record-dot-btn {
+  background-color: #71717a;
+}
+
+.clipnu-kbd-badge {
+  background: rgba(0, 0, 0, 0.22);
+  border: 1px solid rgba(0, 0, 0, 0.25);
+  border-radius: 5px;
+  padding: 2px 6px;
+  font-size: 11px;
+  font-family: ui-monospace, monospace;
+  font-weight: 600;
+  color: #09090b;
+  margin-left: 2px;
+}
+
+.clipnu-clip-now-btn:disabled .clipnu-kbd-badge {
+  background: rgba(255, 255, 255, 0.06);
+  border-color: rgba(255, 255, 255, 0.1);
+  color: #71717a;
+}
+
+/* Save Success Toast */
+@keyframes clipnuToastSlideUp {
+  0% {
+    opacity: 0;
+    transform: translate(-50%, 16px);
+  }
+  100% {
+    opacity: 1;
+    transform: translate(-50%, 0);
+  }
+}
+
+.clipnu-save-toast {
+  position: absolute;
+  bottom: 20px;
+  left: 50%;
+  transform: translateX(-50%);
+  background: #18181b;
+  border: 1px solid #4ade80;
+  color: #ffffff;
+  padding: 9px 16px;
+  border-radius: 9999px;
+  font-size: 13px;
+  font-weight: 600;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.6), 0 0 12px rgba(74, 222, 128, 0.25);
+  z-index: 50;
+  white-space: nowrap;
+  animation: clipnuToastSlideUp 0.25s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.clipnu-save-toast-icon {
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: #4ade80;
+  color: #09090b;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 11px;
+  font-weight: 800;
+}
+
+/* Library Storage Progress Card */
+.clipnu-storage-card {
+  background: #222224;
+  border: 1px solid #2e2e32;
+  border-radius: 10px;
+  padding: 10px 14px;
+  margin-bottom: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+
+.clipnu-storage-card.warning {
+  border-color: rgba(251, 191, 36, 0.4);
+  background: rgba(251, 191, 36, 0.06);
+}
+
+.clipnu-storage-card.full {
+  border-color: rgba(239, 68, 68, 0.45);
+  background: rgba(239, 68, 68, 0.08);
+}
+
+.clipnu-storage-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 12.5px;
+}
+
+.clipnu-storage-count {
+  font-weight: 600;
+  color: #e4e4e7;
+}
+
+.clipnu-storage-status {
+  font-size: 11px;
+  font-weight: 600;
+  padding: 2px 7px;
+  border-radius: 9999px;
+}
+
+.clipnu-storage-status.warning {
+  background: rgba(251, 191, 36, 0.18);
+  color: #fbbf24;
+}
+
+.clipnu-storage-status.full {
+  background: rgba(239, 68, 68, 0.2);
+  color: #f87171;
+}
+
+.clipnu-storage-bar-track {
+  width: 100%;
+  height: 5px;
+  background: #333338;
+  border-radius: 9999px;
+  overflow: hidden;
+}
+
+.clipnu-storage-bar-fill {
+  height: 100%;
+  border-radius: 9999px;
+  transition: width 0.25s ease, background-color 0.25s ease;
+}
+
+.clipnu-storage-bar-fill.normal {
+  background-color: #4ade80;
+}
+
+.clipnu-storage-bar-fill.warning {
+  background-color: #fbbf24;
+}
+
+.clipnu-storage-bar-fill.full {
+  background-color: #ef4444;
+}
+
+.clipnu-storage-full-msg {
+  font-size: 11.5px;
+  color: #fca5a5;
+  margin: 0;
+  line-height: 1.35;
+}

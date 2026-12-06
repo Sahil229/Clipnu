@@ -1,0 +1,192 @@
+@import "tailwindcss";
+
+:root {
+  /* Brand */
+  --ck-lime: #B6FF00;
+  --ck-green: #39E75F;
+  --ck-forest: #163300;
+
+  /* Neutrals */
+  --ck-ink: #101310;
+  --ck-ink-deep: #0E0F0C;
+  --ck-surface: #1B211C;
+  --ck-line: #2A322B;
+  --ck-icon-disc: #131519;
+  --ck-muted: #9AA79C;
+  --ck-paper: #F4F7EE;
+  --ck-white: #FFFFFF;
+
+  /* Status */
+  --ck-record: #FF4D4F;
+  --ck-warn: #FFB84D;
+
+  /* Gradients */
+  --ck-clip-gradient: linear-gradient(180deg, #A5FB0C 0%, #4DEB4F 100%);
+  --ck-soft-gradient: linear-gradient(135deg, #ACFF73 0%, #8CEB4C 100%);
+
+  /* Radii */
+  --ck-radius: 14px;
+  --ck-radius-lg: 20px;
+
+  /* Custom easing curves (emil-design-eng) */
+  --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+  --ease-in-out: cubic-bezier(0.77, 0, 0.175, 1);
+}
+
+@theme inline {
+  --color-lime: var(--ck-lime);
+  --color-green: var(--ck-green);
+  --color-forest: var(--ck-forest);
+  --color-ink: var(--ck-ink);
+  --color-ink-deep: var(--ck-ink-deep);
+  --color-surface: var(--ck-surface);
+  --color-line: var(--ck-line);
+  --color-icon-disc: var(--ck-icon-disc);
+  --color-muted: var(--ck-muted);
+  --color-paper: var(--ck-paper);
+  --color-white: var(--ck-white);
+  --color-record: var(--ck-record);
+  --color-warn: var(--ck-warn);
+
+  --radius-control: var(--ck-radius);
+  --radius-card: var(--ck-radius-lg);
+
+  --font-display: var(--font-bricolage), ui-sans-serif, system-ui, sans-serif;
+  --font-sans: var(--font-dm-sans), ui-sans-serif, system-ui, sans-serif;
+  --font-mono: var(--font-jetbrains-mono), ui-monospace, SFMono-Regular, monospace;
+}
+
+html {
+  background-color: var(--ck-ink);
+  color: var(--ck-white);
+  scroll-behavior: smooth;
+}
+
+html.lenis,
+html.lenis body {
+  height: auto;
+}
+
+.lenis.lenis-smooth {
+  scroll-behavior: auto !important;
+}
+
+body {
+  background-color: var(--ck-ink);
+  color: var(--ck-white);
+  font-family: var(--font-sans);
+  overflow-x: hidden;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+/* Accessible lime focus ring */
+:focus-visible {
+  outline: 2px solid var(--ck-lime);
+  outline-offset: 3px;
+}
+
+/* Subtle film grain texture */
+.ck-grain {
+  background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 200 200' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='0.04'/%3E%3C/svg%3E");
+  background-repeat: repeat;
+  background-size: 180px 180px;
+}
+
+/* Masked studio dot-matrix backdrop */
+.ck-dot-grid {
+  background-image: radial-gradient(rgba(154, 167, 156, 0.22) 1px, transparent 1px);
+  background-size: 24px 24px;
+  mask-image: radial-gradient(ellipse 75% 65% at 50% 25%, #000 35%, transparent 100%);
+  -webkit-mask-image: radial-gradient(ellipse 75% 65% at 50% 25%, #000 35%, transparent 100%);
+}
+
+/* Specular top bezel highlight for SaaS cards */
+.ck-bezel {
+  box-shadow:
+    inset 0 1px 0 0 rgba(255, 255, 255, 0.07),
+    0 24px 70px rgba(0, 0, 0, 0.45);
+}
+
+/* Subtle scanning light sweep along top edge */
+@keyframes ck-beam-sweep {
+  0% {
+    transform: translateX(-100%);
+    opacity: 0;
+  }
+  20% {
+    opacity: 1;
+  }
+  80% {
+    opacity: 1;
+  }
+  100% {
+    transform: translateX(220%);
+    opacity: 0;
+  }
+}
+
+.ck-top-beam {
+  animation: ck-beam-sweep 5.5s cubic-bezier(0.22, 1, 0.36, 1) infinite;
+}
+
+/* Animated link underline (in @layer components so Tailwind utilities like `hidden` take precedence) */
+@layer components {
+  .ck-link-underline {
+    position: relative;
+    display: inline-block;
+  }
+
+  .ck-link-underline::after {
+    content: "";
+    position: absolute;
+    left: 0;
+    bottom: -3px;
+    width: 100%;
+    height: 1.5px;
+    background-color: var(--ck-lime);
+    transform: scaleX(0);
+    transform-origin: right center;
+    transition: transform 240ms var(--ease-out);
+  }
+
+  .ck-link-underline:hover::after,
+  .ck-link-underline:focus-visible::after {
+    transform: scaleX(1);
+    transform-origin: left center;
+  }
+}
+
+/* Brand gradients */
+.bg-clip-gradient {
+  background-image: var(--ck-clip-gradient);
+}
+
+.bg-soft-gradient {
+  background-image: var(--ck-soft-gradient);
+}
+
+/* Custom cursor desktop-only hiding */
+@media (hover: hover) and (pointer: fine) {
+  body.has-custom-cursor,
+  body.has-custom-cursor a,
+  body.has-custom-cursor button,
+  body.has-custom-cursor [role="button"] {
+    cursor: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+
+  .ck-link-underline::after {
+    transition: none;
+  }
+
+  .ck-top-beam {
+    animation: none;
+    display: none;
+  }
+}
