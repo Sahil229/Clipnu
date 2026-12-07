@@ -29,7 +29,12 @@ export function Footer() {
               >
                 Privacy policy
               </Link>
-              <span className="font-mono text-xs text-muted">[YOUR EMAIL]</span>
+              <a
+                href="mailto:sahilbhatia2209@gmail.com"
+                className="font-mono text-xs text-muted hover:text-white transition-colors ck-link-underline"
+              >
+                sahilbhatia2209@gmail.com
+              </a>
             </div>
             <p className="font-mono text-xs text-muted">(c) 2026 Clipki</p>
           </div>

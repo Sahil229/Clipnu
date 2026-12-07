@@ -48,17 +48,6 @@ export default function PrivacyPage() {
       <Navbar />
       <main className="flex-1 pt-28 pb-20 sm:pt-36 sm:pb-28">
         <article className="mx-auto max-w-[760px] px-4 sm:px-6">
-          {/* CONFIRM BEFORE PUBLISHING note */}
-          <div className="mb-8 rounded-[var(--ck-radius)] border border-warn/50 bg-surface px-4 py-3">
-            <p className="font-mono text-xs font-semibold uppercase tracking-[0.1em] text-warn">
-              CONFIRM BEFORE PUBLISHING
-            </p>
-            <p className="mt-1 text-sm text-muted">
-              Review this policy and replace <code className="font-mono text-white">[DATE]</code> and{" "}
-              <code className="font-mono text-white">[YOUR EMAIL]</code> before publishing to the Chrome Web Store.
-            </p>
-          </div>
-
           <header className="border-b border-line pb-8">
             <span className="font-mono text-xs uppercase tracking-[0.14em] text-lime">
               Legal &amp; Permissions
@@ -67,7 +56,7 @@ export default function PrivacyPage() {
               Privacy Policy
             </h1>
             <p className="mt-3 font-mono text-xs text-muted">
-              Last updated: [DATE]
+              Last updated: December 10, 2026
             </p>
           </header>
 
@@ -144,9 +133,12 @@ export default function PrivacyPage() {
               </h2>
               <p>
                 For questions about this privacy policy or your data, contact{" "}
-                <span className="font-mono text-sm text-white">
-                  [YOUR EMAIL]
-                </span>
+                <a
+                  href="mailto:sahilbhatia2209@gmail.com"
+                  className="font-mono text-sm text-white hover:text-lime transition-colors ck-link-underline"
+                >
+                  sahilbhatia2209@gmail.com
+                </a>
                 .
               </p>
             </section>
