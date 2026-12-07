@@ -8,8 +8,9 @@ import { Grainient } from "@/components/motion/grainient";
 const CLIPKI_GRAINIENT_COLORS = [
   "#B6FF00",
   "#4DEB4F",
+  "#2D6A00",
   "#39E75F",
-  "#163300",
+  "#ACFF73",
 ];
 
 /**
@@ -29,7 +30,7 @@ export function EarlyAccessSection() {
           >
             <Grainient
               colors={CLIPKI_GRAINIENT_COLORS}
-              angle={115}
+              angle={105}
               flow={0.8}
               silk={0.35}
               grainAmount={0.025}
