@@ -21,9 +21,9 @@ const STEPS = [
   },
   {
     number: "03",
-    title: "Download and post",
+    title: "Save and post",
     body: "Drop in a caption bubble, trim the edges, and save a crisp 9:16 clip ready for Shorts, Reels, or TikTok.",
-    tag: "CLIP SAVED",
+    tag: "CLIP READY",
   },
 ] as const;
 
@@ -141,11 +141,11 @@ function ExtensionSidebarStage({ activeStep }: { activeStep: number }) {
           >
             <div className="space-y-4">
               <p className="text-lg font-bold tracking-[-0.015em] text-green">
-                Clip saved. Download it.
+                Clip ready. Save it.
               </p>
 
               <div className="flex items-center gap-4 rounded-[var(--ck-radius)] border border-line bg-surface p-3.5">
-                <div className="h-16 w-10 shrink-0 rounded-[8px] border border-line bg-gradient-to-b from-surface to-forest/80" />
+                <div className="h-16 w-10 shrink-0 rounded-[2px] border border-line bg-gradient-to-b from-surface to-forest/80" />
                 <div>
                   <p className="text-sm font-semibold text-white">Your clip</p>
                   <p className="mt-0.5 font-mono text-xs text-muted">
@@ -157,7 +157,7 @@ function ExtensionSidebarStage({ activeStep }: { activeStep: number }) {
 
             <div className="mt-6 space-y-2.5">
               <div className="flex items-center justify-center rounded-[var(--ck-radius)] bg-lime py-3 text-sm font-semibold text-ink">
-                Download clip
+                Save clip
               </div>
               <div className="flex items-center justify-center rounded-[var(--ck-radius)] border border-line bg-surface py-2.5 text-sm font-medium text-white">
                 Make another

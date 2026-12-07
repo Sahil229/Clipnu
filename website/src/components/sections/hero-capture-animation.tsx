@@ -159,7 +159,7 @@ export function HeroCaptureAnimation() {
 
         <div className="flex items-center gap-2.5">
           {/* Interactive Caption Bubble Presets */}
-          <div className="hidden sm:flex items-center gap-1 rounded-full border border-line bg-surface/60 p-1">
+          <div className="hidden sm:flex items-center gap-1 rounded-[var(--ck-radius)] border border-line bg-surface/60 p-1">
             {CAPTION_PRESETS.map((preset, idx) => {
               const active = captionIndex === idx;
               return (
@@ -168,7 +168,7 @@ export function HeroCaptureAnimation() {
                   type="button"
                   onClick={() => setCaptionIndex(idx)}
                   className={cn(
-                    "relative rounded-full px-2.5 py-1 text-[11px] transition-[color,transform] duration-150 ease-[var(--ease-out)] active:scale-[0.97]",
+                    "relative rounded-[2px] px-2.5 py-1 text-[11px] transition-[color,transform] duration-150 ease-[var(--ease-out)] active:scale-[0.97]",
                     active
                       ? "font-semibold text-ink"
                       : "font-medium text-muted hover:text-white"
@@ -178,7 +178,7 @@ export function HeroCaptureAnimation() {
                     <motion.span
                       layoutId="hero-caption-pill"
                       transition={{ duration: 0.24, ease: [0.23, 1, 0.32, 1] }}
-                      className="absolute inset-0 rounded-full bg-lime"
+                      className="absolute inset-0 rounded-[2px] bg-lime"
                     />
                   )}
                   <span className="relative z-10">{preset}</span>
@@ -191,7 +191,7 @@ export function HeroCaptureAnimation() {
             type="button"
             onClick={handleReplay}
             aria-label="Replay capture preview"
-            className="inline-flex items-center gap-1.5 rounded-full border border-line bg-surface px-3 py-1.5 font-mono text-[10px] text-muted transition-[border-color,color,transform] duration-150 ease-[var(--ease-out)] hover:border-lime/60 hover:text-white active:scale-[0.97]"
+            className="inline-flex items-center gap-1.5 rounded-[var(--ck-radius)] border border-line bg-surface px-3 py-1.5 font-mono text-[10px] text-muted transition-[border-color,color,transform] duration-150 ease-[var(--ease-out)] hover:border-lime/60 hover:text-white active:scale-[0.97]"
           >
             <RotateCcw className="h-3 w-3" />
             <span>Replay</span>
@@ -227,7 +227,7 @@ export function HeroCaptureAnimation() {
           {/* Streamer Cam Picture-in-Picture Area (Atmospheric, no cartoon SVG) */}
           <div
             aria-hidden="true"
-            className="absolute left-[4%] top-[8%] h-[33%] w-[26%] overflow-hidden rounded-[10px] border border-line/80 bg-gradient-to-br from-[#232C24] via-[#151A16] to-[#0E0F0C]"
+            className="absolute left-[4%] top-[8%] h-[33%] w-[26%] overflow-hidden rounded-[2px] border border-line/80 bg-gradient-to-br from-[#232C24] via-[#151A16] to-[#0E0F0C]"
           >
             <div
               className="absolute inset-0 opacity-50"
@@ -271,29 +271,29 @@ export function HeroCaptureAnimation() {
           {/* Crop Frame 1: Streamer Cam */}
           <div
             data-anim="frame-cam"
-            className="absolute left-[3.5%] top-[7%] h-[35%] w-[27%] rounded-[10px] border-2 border-lime bg-lime/10"
+            className="absolute left-[3.5%] top-[7%] h-[35%] w-[27%] rounded-[2px] border-2 border-lime bg-lime/10"
           >
-            <span className="absolute top-1.5 left-1.5 rounded bg-lime px-1.5 py-0.5 font-mono text-[9px] font-bold text-ink">
+            <span className="absolute top-1.5 left-1.5 rounded-[2px] bg-lime px-1.5 py-0.5 font-mono text-[9px] font-bold text-ink">
               1 · CAM
             </span>
-            <span className="absolute -top-1 -left-1 h-2 w-2 rounded-xs bg-lime" />
-            <span className="absolute -top-1 -right-1 h-2 w-2 rounded-xs bg-lime" />
-            <span className="absolute -bottom-1 -left-1 h-2 w-2 rounded-xs bg-lime" />
-            <span className="absolute -bottom-1 -right-1 h-2 w-2 rounded-xs bg-lime" />
+            <span className="absolute -top-1 -left-1 h-2 w-2 bg-lime" />
+            <span className="absolute -top-1 -right-1 h-2 w-2 bg-lime" />
+            <span className="absolute -bottom-1 -left-1 h-2 w-2 bg-lime" />
+            <span className="absolute -bottom-1 -right-1 h-2 w-2 bg-lime" />
           </div>
 
           {/* Crop Frame 2: Gameplay */}
           <div
             data-anim="frame-game"
-            className="absolute left-[34%] top-[24%] h-[54%] w-[45%] rounded-[10px] border-2 border-green bg-green/10"
+            className="absolute left-[34%] top-[24%] h-[54%] w-[45%] rounded-[2px] border-2 border-green bg-green/10"
           >
-            <span className="absolute top-1.5 left-1.5 rounded bg-green px-1.5 py-0.5 font-mono text-[9px] font-bold text-ink">
+            <span className="absolute top-1.5 left-1.5 rounded-[2px] bg-green px-1.5 py-0.5 font-mono text-[9px] font-bold text-ink">
               2 · GAMEPLAY
             </span>
-            <span className="absolute -top-1 -left-1 h-2 w-2 rounded-xs bg-green" />
-            <span className="absolute -top-1 -right-1 h-2 w-2 rounded-xs bg-green" />
-            <span className="absolute -bottom-1 -left-1 h-2 w-2 rounded-xs bg-green" />
-            <span className="absolute -bottom-1 -right-1 h-2 w-2 rounded-xs bg-green" />
+            <span className="absolute -top-1 -left-1 h-2 w-2 bg-green" />
+            <span className="absolute -top-1 -right-1 h-2 w-2 bg-green" />
+            <span className="absolute -bottom-1 -left-1 h-2 w-2 bg-green" />
+            <span className="absolute -bottom-1 -right-1 h-2 w-2 bg-green" />
           </div>
 
           {/* Bottom Video Scrub Bar */}
@@ -312,9 +312,9 @@ export function HeroCaptureAnimation() {
         <div className="flex flex-col items-center">
           <div
             data-anim="phone-card"
-            className="relative aspect-[9/16] w-[196px] lg:w-full overflow-hidden rounded-[22px] border border-line bg-surface p-1.5 shadow-[0_24px_60px_rgba(0,0,0,0.65)]"
+            className="relative aspect-[9/16] w-[196px] lg:w-full overflow-hidden rounded-[2px] border border-line bg-surface p-1.5 shadow-[0_24px_60px_rgba(0,0,0,0.65)]"
           >
-            <div className="flex h-full w-full flex-col overflow-hidden rounded-[16px] bg-ink">
+            <div className="flex h-full w-full flex-col overflow-hidden rounded-[2px] bg-ink">
               <div
                 data-anim="phone-top"
                 className="relative flex-1 border-b border-line bg-gradient-to-br from-[#232C24] via-[#151A16] to-[#0E0F0C] p-3 flex flex-col justify-between"

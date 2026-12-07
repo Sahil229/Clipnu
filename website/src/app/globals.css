@@ -24,9 +24,9 @@
   --ck-clip-gradient: linear-gradient(180deg, #A5FB0C 0%, #4DEB4F 100%);
   --ck-soft-gradient: linear-gradient(135deg, #ACFF73 0%, #8CEB4C 100%);
 
-  /* Radii */
-  --ck-radius: 14px;
-  --ck-radius-lg: 20px;
+  /* Radii (sharp 2px studio geometry) */
+  --ck-radius: 2px;
+  --ck-radius-lg: 2px;
 
   /* Custom easing curves (emil-design-eng) */
   --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
@@ -93,12 +93,56 @@ body {
   background-size: 180px 180px;
 }
 
-/* Masked studio dot-matrix backdrop */
+/* Masked studio dot-matrix backdrop with slow ambient drift */
+@keyframes ck-grid-drift {
+  0% {
+    background-position: 0px 0px;
+  }
+  50% {
+    background-position: 24px 14px;
+  }
+  100% {
+    background-position: 0px 0px;
+  }
+}
+
 .ck-dot-grid {
-  background-image: radial-gradient(rgba(154, 167, 156, 0.22) 1px, transparent 1px);
+  background-image: radial-gradient(rgba(154, 167, 156, 0.24) 1px, transparent 1px);
   background-size: 24px 24px;
-  mask-image: radial-gradient(ellipse 75% 65% at 50% 25%, #000 35%, transparent 100%);
-  -webkit-mask-image: radial-gradient(ellipse 75% 65% at 50% 25%, #000 35%, transparent 100%);
+  animation: ck-grid-drift 22s linear infinite;
+  mask-image: radial-gradient(ellipse 78% 68% at 50% 25%, #000 35%, transparent 100%);
+  -webkit-mask-image: radial-gradient(ellipse 78% 68% at 50% 25%, #000 35%, transparent 100%);
+}
+
+/* Slowly moving Early Access brand gradient + subtle grain */
+@keyframes ck-gradient-shift {
+  0% {
+    background-position: 0% 50%;
+  }
+  50% {
+    background-position: 100% 50%;
+  }
+  100% {
+    background-position: 0% 50%;
+  }
+}
+
+.ck-animated-lime-band {
+  background-image: linear-gradient(
+    130deg,
+    #ACFF73 0%,
+    #B6FF00 32%,
+    #8CEB4C 66%,
+    #39E75F 100%
+  );
+  background-size: 220% 220%;
+  animation: ck-gradient-shift 14s ease-in-out infinite;
+}
+
+.ck-band-grain {
+  background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 200 200' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='0.065'/%3E%3C/svg%3E");
+  background-repeat: repeat;
+  background-size: 160px 160px;
 }
 
 /* Specular top bezel highlight for SaaS cards */
@@ -185,8 +229,13 @@ body {
     transition: none;
   }
 
-  .ck-top-beam {
+  .ck-top-beam,
+  .ck-dot-grid,
+  .ck-animated-lime-band {
     animation: none;
+  }
+
+  .ck-top-beam {
     display: none;
   }
 }

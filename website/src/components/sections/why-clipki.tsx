@@ -42,7 +42,7 @@ export function WhyClipkiSection() {
               Works directly on the stream tab. No pasting links into web
               converters, no waiting for full VODs to download.
             </p>
-            <div className="flex items-center justify-between gap-3 rounded-full border border-line bg-surface/60 px-4 py-2.5 lg:col-span-3">
+            <div className="flex items-center justify-between gap-3 rounded-[2px] border border-line bg-surface/60 px-4 py-2.5 lg:col-span-3">
               <span className="truncate font-mono text-xs text-muted">
                 youtube.com/watch
               </span>
@@ -73,7 +73,7 @@ export function WhyClipkiSection() {
               frame with a caption bubble.
             </p>
             <div className="flex items-center justify-between gap-3 lg:col-span-3">
-              <div className="flex items-center gap-1 rounded-full border border-line bg-surface/60 p-1">
+              <div className="flex items-center gap-1 rounded-[2px] border border-line bg-surface/60 p-1">
                 {(
                   [
                     { id: "split", label: "2-Frame" },
@@ -87,7 +87,7 @@ export function WhyClipkiSection() {
                       type="button"
                       onClick={() => setSplitMode(opt.id)}
                       className={cn(
-                        "relative rounded-full px-3 py-1.5 font-mono text-[11px] transition-colors duration-150 active:scale-[0.97]",
+                        "relative rounded-[2px] px-3 py-1.5 font-mono text-[11px] transition-colors duration-150 active:scale-[0.97]",
                         active
                           ? "font-semibold text-ink"
                           : "font-medium text-muted hover:text-white"
@@ -100,7 +100,7 @@ export function WhyClipkiSection() {
                             duration: 0.24,
                             ease: [0.23, 1, 0.32, 1],
                           }}
-                          className="absolute inset-0 rounded-full bg-lime"
+                          className="absolute inset-0 rounded-[2px] bg-lime"
                         />
                       )}
                       <span className="relative z-10">{opt.label}</span>
@@ -109,14 +109,14 @@ export function WhyClipkiSection() {
                 })}
               </div>
 
-              <div className="flex h-11 w-6 shrink-0 flex-col overflow-hidden rounded-[5px] border border-line bg-surface p-0.5">
+              <div className="flex h-11 w-6 shrink-0 flex-col overflow-hidden rounded-[2px] border border-line bg-surface p-0.5">
                 {splitMode === "split" ? (
                   <>
-                    <div className="flex-1 rounded-t-[3px] bg-lime/85" />
-                    <div className="mt-0.5 flex-[1.2] rounded-b-[3px] bg-green/75" />
+                    <div className="flex-1 bg-lime/85" />
+                    <div className="mt-0.5 flex-[1.2] bg-green/75" />
                   </>
                 ) : (
-                  <div className="h-full w-full rounded-[3px] bg-lime/85" />
+                  <div className="h-full w-full bg-lime/85" />
                 )}
               </div>
             </div>
@@ -142,10 +142,10 @@ export function WhyClipkiSection() {
               your browser—nothing leaves your device.
             </p>
             <div className="flex flex-wrap items-center gap-2 font-mono text-[11px] lg:col-span-3 lg:justify-end">
-              <span className="rounded-full border border-line px-3 py-1.5 text-muted">
+              <span className="rounded-[2px] border border-line px-3 py-1.5 text-muted">
                 0 uploads
               </span>
-              <span className="rounded-full border border-green/50 bg-green/10 px-3 py-1.5 text-green">
+              <span className="rounded-[2px] border border-green/50 bg-green/10 px-3 py-1.5 text-green">
                 1080×1920 MP4
               </span>
             </div>

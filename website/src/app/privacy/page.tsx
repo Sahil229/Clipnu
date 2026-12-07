@@ -33,7 +33,7 @@ const PERMISSIONS = [
   {
     name: "downloads",
     purpose:
-      "Saves your exported 1080×1920 vertical clip directly to your browser Downloads folder when you click Download.",
+      "Used solely to save your locally recorded and cropped 1080×1920 vertical clip to your browser's default save folder when you click Save. Clipki never downloads source videos from YouTube.",
   },
   {
     name: "https://www.youtube.com/*",
@@ -121,9 +121,10 @@ export default function PrivacyPage() {
                 4. Early access website form
               </h2>
               <p>
-                If you submit your email on the Clipki website to join early
-                access, your email address is used solely to send download and
-                install instructions for Clipki.
+                Early-access email signups on the Clipki website are currently
+                disabled (&ldquo;Coming soon...&rdquo;). No email addresses or
+                personal contact details are collected through this website at
+                this time.
               </p>
             </section>
 

@@ -1,26 +1,66 @@
 "use client";
 
+import * as React from "react";
 import Link from "next/link";
 import { motion, useReducedMotion } from "motion/react";
 import { Button } from "@/components/ui/button";
 import { MagneticWrapper } from "@/components/motion/magnetic-button";
 import { SplitHeading } from "@/components/motion/split-heading";
-import { HeroCaptureAnimation } from "@/components/sections/hero-capture-animation";
 
 /**
  * Full-bleed Editorial Hero:
  * Oversized Bricolage Grotesque display typography, crisp CTA pair,
- * platform strip, and widescreen Clipki Studio Stage.
+ * platform strip, and cursor-reactive drifting dot-matrix backdrop.
  */
 export function HeroSection() {
   const shouldReduceMotion = useReducedMotion();
+  const sectionRef = React.useRef<HTMLElement>(null);
+  const glowRef = React.useRef<HTMLDivElement>(null);
+
+  React.useEffect(() => {
+    if (shouldReduceMotion) return;
+    if (!window.matchMedia("(hover: hover) and (pointer: fine)").matches) return;
+
+    const section = sectionRef.current;
+    const glow = glowRef.current;
+    if (!section || !glow) return;
+
+    const onMove = (e: MouseEvent) => {
+      const rect = section.getBoundingClientRect();
+      const x = e.clientX - rect.left;
+      const y = e.clientY - rect.top;
+      glow.style.background = `radial-gradient(420px circle at ${x}px ${y}px, rgba(182, 255, 0, 0.08), transparent 70%)`;
+      glow.style.opacity = "1";
+    };
+
+    const onLeave = () => {
+      glow.style.opacity = "0";
+    };
+
+    section.addEventListener("mousemove", onMove, { passive: true });
+    section.addEventListener("mouseleave", onLeave);
+    return () => {
+      section.removeEventListener("mousemove", onMove);
+      section.removeEventListener("mouseleave", onLeave);
+    };
+  }, [shouldReduceMotion]);
 
   return (
-    <section className="relative overflow-hidden pt-28 pb-20 sm:pt-40 sm:pb-28">
-      {/* Masked studio dot-matrix backdrop */}
+    <section
+      ref={sectionRef}
+      className="relative overflow-hidden pt-32 pb-20 sm:pt-44 sm:pb-24"
+    >
+      {/* Slowly drifting masked studio dot-matrix backdrop */}
       <div
         aria-hidden="true"
-        className="ck-dot-grid pointer-events-none absolute inset-x-0 top-0 h-[720px]"
+        className="ck-dot-grid pointer-events-none absolute inset-x-0 top-0 h-[680px]"
+      />
+
+      {/* Subtle desktop cursor-reactive lime spotlight */}
+      <div
+        ref={glowRef}
+        aria-hidden="true"
+        className="pointer-events-none absolute inset-0 opacity-0 transition-opacity duration-300"
       />
 
       <div className="relative mx-auto max-w-6xl px-4 sm:px-6">
@@ -29,7 +69,7 @@ export function HeroSection() {
             initial={shouldReduceMotion ? false : { opacity: 0, y: 8 }}
             animate={{ opacity: 1, y: 0 }}
             transition={{ duration: 0.35, ease: [0.23, 1, 0.32, 1] }}
-            className="mb-7 inline-flex items-center gap-2.5 rounded-full border border-line bg-surface/80 px-4 py-1.5"
+            className="mb-7 inline-flex items-center gap-2.5 rounded-[var(--ck-radius)] border border-line bg-surface/80 px-4 py-1.5"
           >
             <span className="h-2 w-2 rounded-full bg-lime" />
             <span className="font-mono text-[11px] uppercase tracking-[0.14em] text-muted">
@@ -97,20 +137,6 @@ export function HeroSection() {
             <span>Twitch and Kick are next</span>
           </motion.div>
         </div>
-
-        {/* Widescreen Studio Stage */}
-        <motion.div
-          initial={shouldReduceMotion ? false : { opacity: 0, y: 20 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{
-            duration: 0.5,
-            delay: 0.35,
-            ease: [0.23, 1, 0.32, 1],
-          }}
-          className="mt-14 sm:mt-16"
-        >
-          <HeroCaptureAnimation />
-        </motion.div>
       </div>
     </section>
   );

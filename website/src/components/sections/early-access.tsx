@@ -1,71 +1,26 @@
 "use client";
 
 import * as React from "react";
-import { Check, Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { MagneticWrapper } from "@/components/motion/magnetic-button";
-
-type FormStatus = "idle" | "loading" | "success" | "error";
-
-const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 /**
  * Early Access Section:
- * Soft-gradient lime band (#ACFF73 -> #8CEB4C at 135deg) with Ink (#101310) text.
+ * Slowly moving brand gradient (#ACFF73 / #B6FF00 / #8CEB4C / #39E75F) + subtle grain,
+ * with disabled Coming Soon email input.
  */
 export function EarlyAccessSection() {
-  const [email, setEmail] = React.useState("");
-  const [status, setStatus] = React.useState<FormStatus>("idle");
-  const [message, setMessage] = React.useState("");
-
-  const handleSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
-    e.preventDefault();
-
-    const trimmed = email.trim();
-    if (!EMAIL_RE.test(trimmed)) {
-      setStatus("error");
-      setMessage("Enter a valid email address.");
-      return;
-    }
-
-    setStatus("loading");
-    setMessage("");
-
-    try {
-      const res = await fetch("/api/early-access", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ email: trimmed }),
-      });
-
-      const data = (await res.json().catch(() => ({}))) as {
-        error?: string;
-        message?: string;
-      };
-
-      if (!res.ok) {
-        setStatus("error");
-        setMessage(data.error || "Something went wrong. Please try again.");
-        return;
-      }
-
-      setStatus("success");
-      setMessage(
-        data.message || "You are on the list. We will send install steps soon."
-      );
-      setEmail("");
-    } catch {
-      setStatus("error");
-      setMessage("Network error. Please try again.");
-    }
-  };
-
   return (
     <section id="early-access" className="py-16 sm:py-24">
       <div className="mx-auto max-w-6xl px-4 sm:px-6">
-        <div className="bg-soft-gradient rounded-[var(--ck-radius-lg)] px-6 py-12 sm:px-12 sm:py-16 text-ink">
-          <div className="max-w-2xl">
+        <div className="ck-animated-lime-band relative overflow-hidden rounded-[var(--ck-radius-lg)] px-6 py-12 sm:px-12 sm:py-16 text-ink">
+          {/* Subtle grain texture over animated gradient */}
+          <div
+            aria-hidden="true"
+            className="ck-band-grain pointer-events-none absolute inset-0"
+          />
+
+          <div className="relative z-10 max-w-2xl">
             <span className="font-mono text-xs font-semibold uppercase tracking-[0.14em] text-forest">
               Early access
             </span>
@@ -73,79 +28,39 @@ export function EarlyAccessSection() {
               Get early access
             </h2>
             <p className="mt-4 text-base sm:text-lg leading-relaxed text-forest">
-              Clipki is in early access. Leave your email and we will send the
-              download and install steps.
+              Clipki is in early access. Public signups and install steps are
+              opening soon.
             </p>
 
             <form
-              onSubmit={handleSubmit}
-              noValidate
+              onSubmit={(e) => e.preventDefault()}
               className="mt-8 flex flex-col gap-3 sm:flex-row sm:items-center"
             >
               <label htmlFor="early-access-email" className="sr-only">
-                Email address
+                Email address (coming soon)
               </label>
               <Input
                 id="early-access-email"
                 type="email"
                 name="email"
-                autoComplete="email"
-                placeholder="you@channel.com"
+                placeholder="Coming soon..."
                 tone="light"
-                value={email}
-                onChange={(e) => {
-                  setEmail(e.target.value);
-                  if (status !== "idle") {
-                    setStatus("idle");
-                    setMessage("");
-                  }
-                }}
-                disabled={status === "loading" || status === "success"}
-                className="sm:max-w-sm"
-                aria-invalid={status === "error"}
-                aria-describedby={
-                  message ? "early-access-feedback" : undefined
-                }
+                disabled
+                aria-disabled="true"
+                className="sm:max-w-sm disabled:cursor-not-allowed disabled:opacity-75"
               />
 
-              <MagneticWrapper strength={0.18}>
-                <Button
-                  type="submit"
-                  variant="ink"
-                  size="md"
-                  disabled={status === "loading" || status === "success"}
-                  className="w-full sm:w-auto"
-                >
-                  {status === "loading" ? (
-                    <>
-                      <Loader2 className="h-4 w-4 animate-spin" />
-                      <span>Sending...</span>
-                    </>
-                  ) : status === "success" ? (
-                    <>
-                      <Check className="h-4 w-4 text-lime" />
-                      <span>Joined</span>
-                    </>
-                  ) : (
-                    <span>Notify me</span>
-                  )}
-                </Button>
-              </MagneticWrapper>
-            </form>
-
-            {message && (
-              <p
-                id="early-access-feedback"
-                role={status === "error" ? "alert" : "status"}
-                className={
-                  status === "error"
-                    ? "mt-3 inline-block rounded-[10px] bg-ink px-3.5 py-2 font-mono text-xs text-record"
-                    : "mt-3 inline-block rounded-[10px] bg-ink px-3.5 py-2 font-mono text-xs text-green"
-                }
+              <Button
+                type="submit"
+                variant="ink"
+                size="md"
+                disabled
+                aria-disabled="true"
+                className="w-full sm:w-auto disabled:cursor-not-allowed disabled:opacity-75"
               >
-                {message}
-              </p>
-            )}
+                <span>Coming soon</span>
+              </Button>
+            </form>
           </div>
         </div>
       </div>

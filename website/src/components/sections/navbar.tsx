@@ -51,7 +51,7 @@ export function Navbar() {
         className={cn(
           "mx-auto flex items-center justify-between transition-[max-width,padding,background-color,border-color,margin,border-radius] duration-300",
           scrolled
-            ? "mt-3 max-w-5xl rounded-full border border-line/80 bg-ink/80 px-4 py-2 backdrop-blur-md shadow-[0_12px_36px_rgba(0,0,0,0.45)] mx-3 sm:mx-auto"
+            ? "mt-3 max-w-5xl rounded-[var(--ck-radius)] border border-line/80 bg-ink/80 px-4 py-2 backdrop-blur-md shadow-[0_12px_36px_rgba(0,0,0,0.45)] mx-3 sm:mx-auto"
             : "max-w-6xl px-4 sm:px-6 py-5 bg-transparent border-b border-transparent"
         )}
       >
