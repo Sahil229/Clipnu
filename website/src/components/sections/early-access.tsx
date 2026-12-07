@@ -8,8 +8,8 @@ import { Grainient } from "@/components/motion/grainient";
 const CLIPKI_GRAINIENT_COLORS = [
   "#B6FF00",
   "#4DEB4F",
-  "#2D6A00",
   "#39E75F",
+  "#8CEB4C",
   "#ACFF73",
 ];
 
