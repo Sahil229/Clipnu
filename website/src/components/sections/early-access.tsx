@@ -3,22 +3,54 @@
 import * as React from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { Grainient } from "@/components/motion/grainient";
+
+const CLIPKI_GRAINIENT_COLORS = [
+  "#ACFF73",
+  "#B6FF00",
+  "#8CEB4C",
+  "#39E75F",
+  "#A5FB0C",
+];
 
 /**
  * Early Access Section:
- * Slowly moving brand gradient (#ACFF73 / #B6FF00 / #8CEB4C / #39E75F) + subtle grain,
- * with disabled Coming Soon email input.
+ * Interactive WebGL2 Grainient shader with Clipki's lime/green tokens
+ * (plus bg-soft-gradient CSS fallback) and disabled Coming Soon email input.
  */
 export function EarlyAccessSection() {
   return (
     <section id="early-access" className="py-16 sm:py-24">
       <div className="mx-auto max-w-6xl px-4 sm:px-6">
-        <div className="ck-animated-lime-band relative overflow-hidden rounded-[var(--ck-radius-lg)] px-6 py-12 sm:px-12 sm:py-16 text-ink">
-          {/* Subtle grain texture over animated gradient */}
+        <div className="bg-soft-gradient relative overflow-hidden rounded-[var(--ck-radius-lg)] px-6 py-12 sm:px-12 sm:py-16 text-ink">
+          {/* Interactive WebGL2 fluid gradient + animated film grain */}
           <div
             aria-hidden="true"
-            className="ck-band-grain pointer-events-none absolute inset-0"
-          />
+            className="pointer-events-none absolute inset-0"
+          >
+            <Grainient
+              colors={CLIPKI_GRAINIENT_COLORS}
+              angle={55}
+              flow={0.8}
+              silk={0.35}
+              grainAmount={0.08}
+              type="linear"
+              bands={1}
+              softness={1}
+              scale={1}
+              speed={1}
+              grainSize={1.2}
+              grainAnimated
+              contrast={1}
+              saturation={1}
+              variation={0}
+              interactive
+              stir={1}
+              clickSwirl
+              intro
+              lightMode={false}
+            />
+          </div>
 
           <div className="relative z-10 max-w-2xl">
             <span className="font-mono text-xs font-semibold uppercase tracking-[0.14em] text-forest">
