@@ -11,6 +11,7 @@ const rawSiteUrl =
 export const SITE_URL = rawSiteUrl.replace(/\/+$/, "");
 export const SITE_NAME = "Clipki";
 export const SUPPORT_EMAIL = "sahilbhatia2209@gmail.com";
+export const DEMO_YOUTUBE_ID = "QDmjSsBeKSw";
 
 /**
  * Central Chrome Web Store listing URL.

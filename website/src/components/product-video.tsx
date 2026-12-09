@@ -5,33 +5,33 @@ import { Volume2, VolumeX } from "lucide-react";
 import { useReducedMotion } from "motion/react";
 import { cn } from "@/lib/utils";
 
-/**
- * ============================================================================
- * PRODUCT DEMO VIDEO CONFIGURATION
- * ============================================================================
- * Pass `src` (e.g. "/demo/clipki-demo.mp4") to <ProductVideo /> in
- * `src/components/sections/product-video-section.tsx`.
- * ============================================================================
- */
 export interface ProductVideoProps {
+  youtubeId?: string;
   src?: string;
   poster?: string;
+  title?: string;
   className?: string;
 }
 
 /**
- * Seamless Product Demo Video:
- * - Zero border, zero corner radius (blends directly into #101310 Ink)
- * - Autoplays muted when scrolled into view, pauses when off-screen
- * - Only a minimal mute/unmute button (no pause button, no progress bar)
+ * Product Demo Video:
+ * - Renders a privacy-enhanced YouTube embed (`youtube-nocookie.com`) when `youtubeId` is provided
+ * - Falls back to a local HTML5 `<video>` when `src` is provided
  */
-export function ProductVideo({ src, poster, className }: ProductVideoProps) {
+export function ProductVideo({
+  youtubeId,
+  src,
+  poster,
+  title = "Clipki product demo video",
+  className,
+}: ProductVideoProps) {
   const shouldReduceMotion = useReducedMotion();
   const containerRef = React.useRef<HTMLDivElement>(null);
   const videoRef = React.useRef<HTMLVideoElement>(null);
   const [isMuted, setIsMuted] = React.useState(true);
 
   React.useEffect(() => {
+    if (youtubeId) return;
     const el = containerRef.current;
     const video = videoRef.current;
     if (!el || !video || !src) return;
@@ -45,7 +45,7 @@ export function ProductVideo({ src, poster, className }: ProductVideoProps) {
       ([entry]) => {
         if (entry.isIntersecting) {
           video.play().catch(() => {
-            // Browser autoplay policy fallback (muted videos are normally allowed)
+            // Browser autoplay policy fallback
           });
         } else {
           video.pause();
@@ -56,7 +56,7 @@ export function ProductVideo({ src, poster, className }: ProductVideoProps) {
 
     observer.observe(el);
     return () => observer.disconnect();
-  }, [src, shouldReduceMotion]);
+  }, [youtubeId, src, shouldReduceMotion]);
 
   const toggleMute = () => {
     const video = videoRef.current;
@@ -67,6 +67,31 @@ export function ProductVideo({ src, poster, className }: ProductVideoProps) {
       video.play().catch(() => {});
     }
   };
+
+  if (youtubeId) {
+    const embedUrl = `https://www.youtube-nocookie.com/embed/${encodeURIComponent(
+      youtubeId
+    )}?rel=0&modestbranding=1`;
+
+    return (
+      <div
+        className={cn(
+          "relative aspect-video w-full overflow-hidden rounded-[var(--ck-radius)] border border-line/80 bg-ink",
+          className
+        )}
+      >
+        <iframe
+          src={embedUrl}
+          title={title}
+          loading="lazy"
+          allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
+          referrerPolicy="strict-origin-when-cross-origin"
+          allowFullScreen
+          className="h-full w-full border-0"
+        />
+      </div>
+    );
+  }
 
   if (!src) {
     return null;
