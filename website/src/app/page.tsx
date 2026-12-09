@@ -1,17 +1,24 @@
+import type { Metadata } from "next";
 import { Navbar } from "@/components/sections/navbar";
 import { HeroSection } from "@/components/sections/hero";
 import { ProductVideoSection } from "@/components/sections/product-video-section";
 import { HowItWorksSection } from "@/components/sections/how-it-works";
 import { HeroCaptureAnimation } from "@/components/sections/hero-capture-animation";
 import { WhyClipkiSection } from "@/components/sections/why-clipki";
-import { EarlyAccessSection } from "@/components/sections/early-access";
+import { FeedbackSection } from "@/components/sections/feedback-section";
 import { Footer } from "@/components/sections/footer";
+
+export const metadata: Metadata = {
+  alternates: {
+    canonical: "/",
+  },
+};
 
 export default function HomePage() {
   return (
     <>
       <Navbar />
-      <main className="flex-1">
+      <main id="main-content" className="flex-1">
         <HeroSection />
         <ProductVideoSection />
         <HowItWorksSection />
@@ -27,7 +34,7 @@ export default function HomePage() {
         </section>
 
         <WhyClipkiSection />
-        <EarlyAccessSection />
+        <FeedbackSection />
       </main>
       <Footer />
     </>

@@ -249,9 +249,9 @@ export function HeroCaptureAnimation() {
             aria-hidden="true"
             className="pointer-events-none absolute right-[10%] top-[24%] flex items-center gap-2 font-mono text-[9px] text-muted/70"
           >
-            <span>LIVE</span>
+            <span>YOUTUBE</span>
             <span className="h-1 w-1 rounded-full bg-muted/50" />
-            <span>1080p60</span>
+            <span>9:16 STUDIO</span>
           </div>
 
           {/* REC Badge */}

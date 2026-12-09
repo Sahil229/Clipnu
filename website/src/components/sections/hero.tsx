@@ -4,6 +4,7 @@ import * as React from "react";
 import Link from "next/link";
 import { motion, useReducedMotion } from "motion/react";
 import { Button } from "@/components/ui/button";
+import { InstallClipkiButton } from "@/components/install-clipki-button";
 import { MagneticWrapper } from "@/components/motion/magnetic-button";
 import { SplitHeading } from "@/components/motion/split-heading";
 
@@ -73,7 +74,7 @@ export function HeroSection() {
           >
             <span className="h-2 w-2 rounded-full bg-lime" />
             <span className="font-mono text-[11px] uppercase tracking-[0.14em] text-muted">
-              Chrome Extension · Early Access
+              Chrome Extension · YouTube
             </span>
           </motion.div>
 
@@ -96,9 +97,9 @@ export function HeroSection() {
             }}
             className="mx-auto mt-7 max-w-xl text-base sm:text-lg leading-relaxed text-muted"
           >
-            Something wild just happened on stream? Draw a frame on the streamer
-            and one on the gameplay, press record, and get a vertical clip ready
-            to post.
+            Capture video moments in real time while you watch. Select one or
+            two regions, preview your vertical composition, and export clips
+            locally.
           </motion.p>
 
           <motion.div
@@ -112,14 +113,12 @@ export function HeroSection() {
             className="mt-9 flex flex-wrap items-center justify-center gap-3.5"
           >
             <MagneticWrapper>
-              <Button asChild size="lg">
-                <Link href="#early-access">Get early access</Link>
-              </Button>
+              <InstallClipkiButton size="lg" />
             </MagneticWrapper>
 
             <MagneticWrapper>
               <Button asChild variant="outline" size="lg">
-                <Link href="#how-it-works">See how it works</Link>
+                <Link href="#how-it-works">See How It Works</Link>
               </Button>
             </MagneticWrapper>
           </motion.div>
@@ -132,9 +131,9 @@ export function HeroSection() {
           >
             <span className="inline-flex items-center gap-2 text-white">
               <span className="h-1.5 w-1.5 rounded-full bg-green" />
-              Works on YouTube today
+              Works on YouTube in Google Chrome
             </span>
-            <span>Twitch and Kick are next</span>
+            <span>Local browser processing</span>
           </motion.div>
         </div>
       </div>

@@ -1,6 +1,7 @@
 "use client";
 
 import * as React from "react";
+import Link from "next/link";
 import { motion, useReducedMotion } from "motion/react";
 import { ClipkiWordmark } from "@/components/brand/clipki-logo";
 import { SplitHeading } from "@/components/motion/split-heading";
@@ -9,20 +10,20 @@ import { cn } from "@/lib/utils";
 const STEPS = [
   {
     number: "01",
-    title: "Draw your frames",
-    body: "Drag one box over the streamer cam and one over the gameplay. Or use a single frame for full-screen vertical.",
+    title: "Select your regions",
+    body: "Draw one frame over the streamer cam and one over the gameplay, or use a single vertical frame.",
     tag: "READY TO CLIP",
   },
   {
     number: "02",
-    title: "Press record",
-    body: "Hit record while the stream plays. Both regions capture cleanly in sync without leaving the tab.",
+    title: "Capture in real time",
+    body: "Hit record while the video plays. Both regions are captured into a vertical composition right in your browser tab.",
     tag: "RECORDING",
   },
   {
     number: "03",
-    title: "Save and post",
-    body: "Drop in a caption bubble, trim the edges, and save a crisp 9:16 clip ready for Shorts, Reels, or TikTok.",
+    title: "Preview and export locally",
+    body: "Add a caption bubble, trim the clip, preview the vertical layout, and export directly to your device.",
     tag: "CLIP READY",
   },
 ] as const;
@@ -248,6 +249,12 @@ export function HowItWorksSection() {
             text="Three steps from stream to short."
             className="mt-3 font-[family-name:var(--font-display)] text-4xl sm:text-6xl font-extrabold leading-[0.98] tracking-[-0.035em] text-white"
           />
+          <Link
+            href="/how-it-works"
+            className="mt-4 inline-block font-mono text-xs uppercase tracking-[0.12em] text-lime ck-link-underline"
+          >
+            View full workflow guide →
+          </Link>
         </div>
 
         {isDesktop && !shouldReduceMotion ? (

@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { ClipkiWordmark } from "@/components/brand/clipki-logo";
+import { SUPPORT_EMAIL } from "@/lib/site-config";
 
 export function Footer() {
   return (
@@ -16,27 +17,58 @@ export function Footer() {
             </Link>
 
             <p className="text-sm leading-relaxed text-muted">
-              Clipki is not affiliated with YouTube, Twitch or Kick. Only record
-              content you have the right to use.
+              Clipki is an independent browser extension and is not affiliated
+              with YouTube or Google. Only record and export content you have the
+              right to use.
             </p>
           </div>
 
-          <div className="flex flex-col items-start gap-2 sm:items-end text-sm text-muted">
-            <div className="flex items-center gap-6">
+          <div className="flex flex-col items-start gap-3 sm:items-end text-sm text-muted">
+            <nav
+              aria-label="Footer navigation"
+              className="flex flex-wrap items-center gap-x-6 gap-y-2"
+            >
+              <Link
+                href="/how-it-works"
+                className="inline-flex min-h-[44px] items-center hover:text-white transition-colors ck-link-underline"
+              >
+                How It Works
+              </Link>
+              <Link
+                href="/help"
+                className="inline-flex min-h-[44px] items-center hover:text-white transition-colors ck-link-underline"
+              >
+                Help
+              </Link>
               <Link
                 href="/privacy"
+                className="inline-flex min-h-[44px] items-center hover:text-white transition-colors ck-link-underline"
+              >
+                Privacy
+              </Link>
+              <Link
+                href="/terms"
+                className="inline-flex min-h-[44px] items-center hover:text-white transition-colors ck-link-underline"
+              >
+                Terms
+              </Link>
+              <Link
+                href="/contact"
+                className="inline-flex min-h-[44px] items-center hover:text-white transition-colors ck-link-underline"
+              >
+                Contact
+              </Link>
+            </nav>
+
+            <div className="flex flex-wrap items-center gap-x-5 gap-y-1 font-mono text-xs text-muted">
+              <a
+                href={`mailto:${SUPPORT_EMAIL}`}
                 className="hover:text-white transition-colors ck-link-underline"
               >
-                Privacy policy
-              </Link>
-              <a
-                href="mailto:sahilbhatia2209@gmail.com"
-                className="font-mono text-xs text-muted hover:text-white transition-colors ck-link-underline"
-              >
-                sahilbhatia2209@gmail.com
+                {SUPPORT_EMAIL}
               </a>
+              <span>© 2026 Clipki</span>
             </div>
-            <p className="font-mono text-xs text-muted">(c) 2026 Clipki</p>
           </div>
         </div>
       </div>

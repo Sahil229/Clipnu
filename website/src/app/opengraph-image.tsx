@@ -37,7 +37,7 @@ export default function OpenGraphImage() {
               color: "#9AA79C",
             }}
           >
-            Chrome Extension · Early Access
+            Chrome Extension · YouTube
           </span>
         </div>
 
@@ -80,8 +80,8 @@ export default function OpenGraphImage() {
             color: "#9AA79C",
           }}
         >
-          <span>Draw frames. Press record. Export 9:16 split-screen clips.</span>
-          <span style={{ color: "#B6FF00" }}>YouTube today</span>
+          <span>Select regions. Capture in real time. Export vertical clips locally.</span>
+          <span style={{ color: "#B6FF00" }}>9:16 Studio</span>
         </div>
       </div>
     ),

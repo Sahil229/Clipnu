@@ -4,13 +4,13 @@ import * as React from "react";
 import Link from "next/link";
 import { useReducedMotion } from "motion/react";
 import { ClipkiWordmark } from "@/components/brand/clipki-logo";
-import { Button } from "@/components/ui/button";
+import { InstallClipkiButton } from "@/components/install-clipki-button";
 import { MagneticWrapper } from "@/components/motion/magnetic-button";
 import { cn } from "@/lib/utils";
 
 /**
  * Top navigation bar:
- * - Wordmark left, links (How it works, Privacy), lime "Get early access" button
+ * - Wordmark left, links (How It Works, Help), lime "Install Clipki" CTA
  * - Becomes a compact blurred bar after scrolling
  * - Hides on scroll down, shows on scroll up
  */
@@ -49,9 +49,9 @@ export function Navbar() {
     >
       <div
         className={cn(
-          "mx-auto flex items-center justify-between transition-[max-width,padding,background-color,border-color,margin,border-radius] duration-300",
+          "mx-auto flex items-center justify-between gap-3 transition-[max-width,padding,background-color,border-color,margin,border-radius] duration-300",
           scrolled
-            ? "mt-3 max-w-5xl rounded-[var(--ck-radius)] border border-line/80 bg-ink/80 px-4 py-2 backdrop-blur-md shadow-[0_12px_36px_rgba(0,0,0,0.45)] mx-3 sm:mx-auto"
+            ? "mt-3 max-w-5xl rounded-[var(--ck-radius)] border border-line/80 bg-ink/85 px-4 py-2 backdrop-blur-md shadow-[0_12px_36px_rgba(0,0,0,0.45)] mx-3 sm:mx-auto"
             : "max-w-6xl px-4 sm:px-6 py-5 bg-transparent border-b border-transparent"
         )}
       >
@@ -65,25 +65,26 @@ export function Navbar() {
 
         <nav
           aria-label="Primary navigation"
-          className="flex items-center gap-4 sm:gap-7"
+          className="flex items-center gap-3 sm:gap-7"
         >
           <Link
-            href="/#how-it-works"
-            className="hidden sm:inline-block text-sm font-medium text-muted hover:text-white transition-colors ck-link-underline"
+            href="/how-it-works"
+            className="inline-flex min-h-[44px] items-center text-xs sm:text-sm font-medium text-muted hover:text-white transition-colors ck-link-underline whitespace-nowrap"
           >
-            How it works
+            How It Works
           </Link>
           <Link
-            href="/privacy"
-            className="text-sm font-medium text-muted hover:text-white transition-colors ck-link-underline"
+            href="/help"
+            className="inline-flex min-h-[44px] items-center text-xs sm:text-sm font-medium text-muted hover:text-white transition-colors ck-link-underline whitespace-nowrap"
           >
-            Privacy
+            Help
           </Link>
 
           <MagneticWrapper strength={0.18}>
-            <Button asChild size="sm" className="h-9 px-3.5 sm:px-4 text-xs sm:text-sm">
-              <Link href="/#early-access">Get early access</Link>
-            </Button>
+            <InstallClipkiButton
+              size="sm"
+              className="h-9 sm:h-10 px-3 sm:px-4 text-xs sm:text-sm"
+            />
           </MagneticWrapper>
         </nav>
       </div>
