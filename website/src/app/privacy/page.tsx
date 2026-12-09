@@ -223,12 +223,7 @@ export default function PrivacyPage() {
                 <strong className="text-white">Vercel</strong>, which may
                 process standard HTTP request metadata (such as IP address, user
                 agent, and request timestamps) in operational server logs for
-                reliability and security. Product demo videos embedded on the
-                website are served via YouTube&apos;s privacy-enhanced mode (
-                <code className="font-mono text-sm text-white">
-                  youtube-nocookie.com
-                </code>
-                ).
+                reliability and security.
               </p>
             </section>
 
