@@ -7,21 +7,21 @@ import { SUPPORT_EMAIL } from "@/lib/site-config";
 export const metadata: Metadata = {
   title: "Terms of Use",
   description:
-    "Draft Terms of Use for the Clipki website and Chrome extension, covering acceptable use, user responsibility, copyright, and disclaimers.",
+    "Terms of Use for the Clipki website and Chrome extension, covering acceptable use, user responsibility, copyright, and disclaimers.",
   alternates: {
     canonical: "/terms",
   },
   openGraph: {
     title: "Terms of Use · Clipki",
     description:
-      "Draft Terms of Use for the Clipki website and Chrome extension.",
+      "Terms of Use for the Clipki website and Chrome extension.",
     url: "/terms",
   },
   twitter: {
     card: "summary_large_image",
     title: "Terms of Use · Clipki",
     description:
-      "Draft Terms of Use for the Clipki website and Chrome extension.",
+      "Terms of Use for the Clipki website and Chrome extension.",
   },
 };
 
@@ -33,26 +33,15 @@ export default function TermsPage() {
         <article className="mx-auto max-w-[760px] px-4 sm:px-6">
           <header className="border-b border-line pb-8">
             <span className="font-mono text-xs uppercase tracking-[0.14em] text-lime">
-              Legal Draft
+              Legal
             </span>
             <h1 className="mt-3 font-[family-name:var(--font-display)] text-3xl sm:text-5xl font-extrabold tracking-[-0.03em] text-white">
               Terms of Use
             </h1>
             <p className="mt-3 font-mono text-xs text-muted">
-              Draft · Last updated: December 9, 2026
+              Last updated: December 9, 2026
             </p>
           </header>
-
-          <div
-            role="note"
-            className="mt-8 rounded-[var(--ck-radius)] border border-warn/40 bg-warn/10 p-4 text-sm leading-relaxed text-warn"
-          >
-            <strong>Draft notice:</strong> This Terms of Use page is a plain-language
-            draft prepared for initial product readiness and has not been
-            reviewed by legal counsel. Governing law, dispute venue, and formal
-            entity details should be finalized with legal review before
-            commercial scale.
-          </div>
 
           <div className="mt-10 space-y-10 text-[15px] sm:text-base leading-relaxed text-muted">
             <section className="space-y-3">
@@ -137,10 +126,7 @@ export default function TermsPage() {
                 &ldquo;AS IS&rdquo; and &ldquo;AS AVAILABLE&rdquo; without
                 warranties of any kind, whether express, implied, or statutory,
                 including implied warranties of merchantability, fitness for a
-                particular purpose, and non-infringement.{" "}
-                <span className="font-mono text-xs text-warn">
-                  [Legal review recommended]
-                </span>
+                particular purpose, and non-infringement.
               </p>
             </section>
 
@@ -153,11 +139,7 @@ export default function TermsPage() {
                 Clipki shall not be liable for any indirect, incidental,
                 special, consequential, or punitive damages, or any loss of data,
                 clips, or profits arising out of or related to your use of
-                Clipki.{" "}
-                <span className="font-mono text-xs text-warn">
-                  [Legal review recommended for jurisdiction-specific caps and
-                  governing law]
-                </span>
+                Clipki.
               </p>
             </section>
 

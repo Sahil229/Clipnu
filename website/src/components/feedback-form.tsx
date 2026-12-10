@@ -44,7 +44,6 @@ export function FeedbackForm({
     message?: string;
   }>({});
 
-  const isDev = process.env.NODE_ENV === "development";
   const endpointConfigured = Boolean(FORMSPREE_ENDPOINT);
 
   const labelClass =
@@ -97,9 +96,7 @@ export function FeedbackForm({
     if (!endpointConfigured) {
       setStatus("error");
       setStatusMessage(
-        isDev
-          ? "Feedback endpoint is not configured. Set NEXT_PUBLIC_FORMSPREE_ENDPOINT in website/.env.local to test submissions."
-          : `The feedback form is not connected yet. Please email ${SUPPORT_EMAIL} directly.`
+        `The feedback form is not connected yet. Please email ${SUPPORT_EMAIL} directly.`
       );
       return;
     }
@@ -163,23 +160,6 @@ export function FeedbackForm({
 
   return (
     <form onSubmit={handleSubmit} noValidate className="space-y-4">
-      {isDev && !endpointConfigured && (
-        <div
-          role="note"
-          className={cn(
-            "rounded-[var(--ck-radius)] border px-4 py-3 text-xs leading-relaxed",
-            tone === "light"
-              ? "border-ink/30 bg-ink/10 text-ink"
-              : "border-warn/40 bg-warn/10 text-warn"
-          )}
-        >
-          <strong>Development notice:</strong>{" "}
-          <code className="font-mono">NEXT_PUBLIC_FORMSPREE_ENDPOINT</code> is
-          not set. Add it to <code className="font-mono">website/.env.local</code>{" "}
-          to enable live Formspree submissions.
-        </div>
-      )}
-
       {/* Honeypot field for spam protection */}
       <div className="hidden" aria-hidden="true">
         <label htmlFor={`${idPrefix}-gotcha`}>Leave this field empty</label>
