@@ -34,3 +34,28 @@ export function hasChromeWebStoreUrl(): boolean {
     CHROME_WEB_STORE_URL
   ) || /^https:\/\/chrome\.google\.com\/webstore\//i.test(CHROME_WEB_STORE_URL);
 }
+
+export function serializeJsonLd(data: unknown): string {
+  return JSON.stringify(data).replace(/</g, "\\u003c");
+}
+
+export function getSoftwareApplicationJsonLd() {
+  return {
+    "@context": "https://schema.org",
+    "@type": "SoftwareApplication",
+    "@id": `${SITE_URL}/#software`,
+    name: SITE_NAME,
+    applicationCategory: "MultimediaApplication",
+    operatingSystem: "Chrome",
+    browserRequirements: "Google Chrome",
+    url: SITE_URL,
+    description:
+      "A Chrome extension for capturing YouTube video moments in real time, combining video regions in a vertical composition, and previewing and exporting clips locally.",
+    offers: {
+      "@type": "Offer",
+      price: "0",
+      priceCurrency: "USD",
+    },
+    ...(hasChromeWebStoreUrl() ? { downloadUrl: CHROME_WEB_STORE_URL } : {}),
+  };
+}

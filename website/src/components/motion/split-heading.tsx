@@ -28,13 +28,22 @@ export function SplitHeading({
   const shouldReduceMotion = useReducedMotion();
   const words = text.split(" ");
 
-  if (shouldReduceMotion) {
+  if (shouldReduceMotion || immediate) {
     return (
       <Tag className={className}>
         {words.map((word, idx) => {
+          const cleanWord = word.replace(/[.,!?]/g, "").toLowerCase();
+          const highlightTokens = highlight
+            ? highlight
+                .toLowerCase()
+                .split(" ")
+                .map((w) => w.replace(/[.,!?]/g, ""))
+            : [];
           const isHighlighted =
             highlight &&
-            highlight.toLowerCase().split(" ").includes(word.toLowerCase());
+            highlightTokens.includes(cleanWord) &&
+            text.toLowerCase().includes(highlight.toLowerCase()) &&
+            highlight.toLowerCase().includes(word.toLowerCase());
           return (
             <span
               key={`${word}-${idx}`}

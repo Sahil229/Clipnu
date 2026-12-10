@@ -5,6 +5,10 @@ import { Footer } from "@/components/sections/footer";
 import { InstallClipkiButton } from "@/components/install-clipki-button";
 import { ProductVideo } from "@/components/product-video";
 import { Button } from "@/components/ui/button";
+import {
+  getSoftwareApplicationJsonLd,
+  serializeJsonLd,
+} from "@/lib/site-config";
 
 export const metadata: Metadata = {
   title: "How It Works",
@@ -61,8 +65,14 @@ const WORKFLOW_STEPS = [
 ] as const;
 
 export default function HowItWorksPage() {
+  const softwareJsonLd = getSoftwareApplicationJsonLd();
+
   return (
     <>
+      <script
+        type="application/ld+json"
+        dangerouslySetInnerHTML={{ __html: serializeJsonLd(softwareJsonLd) }}
+      />
       <Navbar />
       <main id="main-content" className="flex-1 pt-28 pb-20 sm:pt-36 sm:pb-28">
         <div className="mx-auto max-w-5xl px-4 sm:px-6">
@@ -87,7 +97,10 @@ export default function HowItWorksPage() {
           </header>
 
           <section aria-label="Product demo video" className="py-12 border-b border-line">
-            <ProductVideo src="/demo/clipki-promo.mp4" />
+            <ProductVideo
+              src="/demo/clipki-promo.mp4"
+              poster="/demo/clipki-promo-poster.webp"
+            />
           </section>
 
           <section aria-label="Step-by-step workflow" className="py-12 sm:py-16">

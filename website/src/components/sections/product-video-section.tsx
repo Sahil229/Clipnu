@@ -1,7 +1,7 @@
 import { ProductVideo } from "@/components/product-video";
 
 const PRODUCT_VIDEO_SRC: string | undefined = "/demo/clipki-promo.mp4";
-const PRODUCT_VIDEO_POSTER: string | undefined = undefined;
+const PRODUCT_VIDEO_POSTER: string | undefined = "/demo/clipki-promo-poster.webp";
 
 export function ProductVideoSection() {
   return (

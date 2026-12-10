@@ -3,11 +3,10 @@ import { Bricolage_Grotesque, DM_Sans, JetBrains_Mono } from "next/font/google";
 import { SmoothScroll } from "@/components/motion/smooth-scroll";
 import { CustomCursor } from "@/components/motion/custom-cursor";
 import {
-  CHROME_WEB_STORE_URL,
   SITE_NAME,
   SITE_URL,
   SUPPORT_EMAIL,
-  hasChromeWebStoreUrl,
+  serializeJsonLd,
 } from "@/lib/site-config";
 import "./globals.css";
 
@@ -79,6 +78,7 @@ const structuredData = [
   {
     "@context": "https://schema.org",
     "@type": "Organization",
+    "@id": `${SITE_URL}/#organization`,
     name: SITE_NAME,
     url: SITE_URL,
     email: SUPPORT_EMAIL,
@@ -87,20 +87,9 @@ const structuredData = [
   {
     "@context": "https://schema.org",
     "@type": "WebSite",
+    "@id": `${SITE_URL}/#website`,
     name: SITE_NAME,
     url: SITE_URL,
-  },
-  {
-    "@context": "https://schema.org",
-    "@type": "SoftwareApplication",
-    name: SITE_NAME,
-    applicationCategory: "MultimediaApplication",
-    operatingSystem: "Chrome",
-    browserRequirements: "Google Chrome",
-    url: SITE_URL,
-    description:
-      "A Chrome extension for capturing YouTube video moments in real time, combining video regions in a vertical composition, and previewing and exporting clips locally.",
-    ...(hasChromeWebStoreUrl() ? { downloadUrl: CHROME_WEB_STORE_URL } : {}),
   },
 ];
 
@@ -123,7 +112,7 @@ export default function RootLayout({
         </a>
         <script
           type="application/ld+json"
-          dangerouslySetInnerHTML={{ __html: JSON.stringify(structuredData) }}
+          dangerouslySetInnerHTML={{ __html: serializeJsonLd(structuredData) }}
         />
         <div
           aria-hidden="true"

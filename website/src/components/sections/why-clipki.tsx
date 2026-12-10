@@ -20,10 +20,13 @@ export function WhyClipkiSection() {
       className="py-24 sm:py-32 border-t border-line/70"
     >
       <div className="mx-auto max-w-6xl px-4 sm:px-6">
-        <div className="mb-12">
+        <div className="mb-12 max-w-2xl">
           <span className="font-mono text-xs uppercase tracking-[0.14em] text-lime">
             Why Clipki
           </span>
+          <h2 className="mt-3 font-[family-name:var(--font-display)] text-4xl sm:text-5xl font-extrabold leading-[0.98] tracking-[-0.035em] text-white">
+            Built for real-time vertical clipping.
+          </h2>
         </div>
 
         <div className="divide-y divide-line/80 border-y border-line/80">

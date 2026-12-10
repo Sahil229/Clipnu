@@ -88,7 +88,7 @@ export function ProductVideo({ src, poster, className }: ProductVideoProps) {
         muted={isMuted}
         loop
         playsInline
-        preload="metadata"
+        preload="none"
         className="h-full w-full object-cover"
       />
 

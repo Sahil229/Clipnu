@@ -68,19 +68,18 @@ export function HeroSection() {
         <div className="mx-auto max-w-4xl text-center">
           <SplitHeading
             as="h1"
-            text="Catch it. Clip it. Create."
-            highlight="Clip it."
+            text="Clip YouTube moments in real time."
+            highlight="in real time."
             immediate
-            delay={0.04}
-            className="font-[family-name:var(--font-display)] text-[clamp(3.25rem,8.8vw,7rem)] font-extrabold leading-[0.94] tracking-[-0.045em] text-white"
+            className="font-[family-name:var(--font-display)] text-[clamp(2.85rem,7.6vw,6.25rem)] font-extrabold leading-[0.94] tracking-[-0.045em] text-white"
           />
 
           <motion.p
-            initial={shouldReduceMotion ? false : { opacity: 0, y: 10 }}
+            initial={false}
             animate={{ opacity: 1, y: 0 }}
             transition={{
               duration: 0.4,
-              delay: 0.22,
+              delay: 0.12,
               ease: [0.23, 1, 0.32, 1],
             }}
             className="mx-auto mt-7 max-w-xl text-base sm:text-lg leading-relaxed text-muted"
@@ -91,11 +90,11 @@ export function HeroSection() {
           </motion.p>
 
           <motion.div
-            initial={shouldReduceMotion ? false : { opacity: 0, y: 10 }}
+            initial={false}
             animate={{ opacity: 1, y: 0 }}
             transition={{
               duration: 0.4,
-              delay: 0.3,
+              delay: 0.18,
               ease: [0.23, 1, 0.32, 1],
             }}
             className="mt-9 flex flex-wrap items-center justify-center gap-3.5"
