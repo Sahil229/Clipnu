@@ -114,7 +114,7 @@ body {
   -webkit-mask-image: radial-gradient(ellipse 78% 68% at 50% 25%, #000 35%, transparent 100%);
 }
 
-/* Slowly moving Early Access brand gradient + subtle grain */
+/* Slowly moving brand gradient + subtle grain */
 @keyframes ck-gradient-shift {
   0% {
     background-position: 0% 50%;

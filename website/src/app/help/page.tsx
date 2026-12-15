@@ -31,7 +31,7 @@ const FAQ_SECTIONS = [
     items: [
       {
         q: "How do I install Clipki?",
-        a: "Clipki is distributed as a Google Chrome extension. Once the Chrome Web Store listing is live, click Install Clipki on this site to open the listing and add it to Chrome. After installing, pin Clipki to your Chrome toolbar for quick access.",
+        a: "Clipki is available on the Chrome Web Store as a Google Chrome extension. Click Add to Chrome on this site to open the listing and add it to Chrome. After installing, pin Clipki to your Chrome toolbar for quick access.",
       },
     ],
   },

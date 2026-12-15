@@ -10,7 +10,7 @@ import { cn } from "@/lib/utils";
 
 /**
  * Top navigation bar:
- * - Wordmark left, links (How It Works, Help), lime "Install Clipki" CTA
+ * - Wordmark left, links (How It Works, Help), lime "Add to Chrome" CTA
  * - Becomes a compact blurred bar after scrolling
  * - Hides on scroll down, shows on scroll up
  */

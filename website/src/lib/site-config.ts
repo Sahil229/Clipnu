@@ -14,11 +14,11 @@ export const SUPPORT_EMAIL = "sahilbhatia2209@gmail.com";
 
 /**
  * Central Chrome Web Store listing URL.
- * Set NEXT_PUBLIC_CHROME_WEB_STORE_URL once the verified listing is live.
- * When empty, the Install Clipki CTA opens a graceful temporary status modal.
+ * Override via NEXT_PUBLIC_CHROME_WEB_STORE_URL if needed.
  */
 export const CHROME_WEB_STORE_URL = (
-  process.env.NEXT_PUBLIC_CHROME_WEB_STORE_URL || ""
+  process.env.NEXT_PUBLIC_CHROME_WEB_STORE_URL ||
+  "https://chromewebstore.google.com/detail/affpapeicncdlkdefgfpkhleibepnkje?utm_source=item-share-cb"
 ).trim();
 
 /**

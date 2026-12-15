@@ -15,13 +15,34 @@ interface InstallClipkiButtonProps
   label?: string;
 }
 
+function ChromeIcon({ className }: { className?: string }) {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth={2}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      className={className}
+      aria-hidden="true"
+    >
+      <circle cx="12" cy="12" r="10" />
+      <circle cx="12" cy="12" r="4" />
+      <line x1="21.17" y1="8" x2="12" y2="8" />
+      <line x1="3.95" y1="6.06" x2="8.54" y2="14" />
+      <line x1="10.88" y1="21.94" x2="15.46" y2="14" />
+    </svg>
+  );
+}
+
 /**
- * Primary installation CTA.
- * - Links directly to the verified Chrome Web Store URL when configured.
- * - Otherwise opens an accessible status dialog with a graceful temporary state.
+ * Primary Chrome Web Store installation CTA.
+ * - Links directly to the Chrome Web Store listing when configured.
+ * - Falls back to an accessible dialog if the URL is explicitly cleared.
  */
 export function InstallClipkiButton({
-  label = "Install Clipki",
+  label = "Add to Chrome",
   ...buttonProps
 }: InstallClipkiButtonProps) {
   const [open, setOpen] = React.useState(false);
@@ -58,8 +79,9 @@ export function InstallClipkiButton({
           target="_blank"
           rel="noopener noreferrer"
         >
+          <ChromeIcon className="h-4 w-4 shrink-0" />
           <span>{label}</span>
-          <ArrowUpRight className="h-4 w-4" aria-hidden="true" />
+          <ArrowUpRight className="h-4 w-4 shrink-0" aria-hidden="true" />
         </a>
       </Button>
     );
@@ -73,6 +95,7 @@ export function InstallClipkiButton({
         onClick={() => setOpen(true)}
         {...buttonProps}
       >
+        <ChromeIcon className="h-4 w-4 shrink-0" />
         <span>{label}</span>
       </Button>
 

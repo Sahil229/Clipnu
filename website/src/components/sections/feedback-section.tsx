@@ -14,8 +14,7 @@ const CLIPKI_GRAINIENT_COLORS = [
 
 /**
  * Feedback Section:
- * Replaces the Early Access band while preserving the WebGL2 Grainient shader
- * and Clipki's lime/green editorial aesthetic.
+ * Uses the WebGL2 Grainient shader with Clipki's lime/green editorial aesthetic.
  */
 export function FeedbackSection() {
   return (
