@@ -74,6 +74,8 @@ export const viewport: Viewport = {
   initialScale: 1,
 };
 
+const GTM_ID = "GTM-N8ZNCC72";
+
 const structuredData = [
   {
     "@context": "https://schema.org",
@@ -103,6 +105,20 @@ export default function RootLayout({
       lang="en"
       className={`${bricolage.variable} ${dmSans.variable} ${jetbrainsMono.variable} h-full antialiased`}
     >
+      <head>
+        {/* Google tag (gtag.js / GTM) */}
+        <script
+          async
+          src={`https://www.googletagmanager.com/gtm.js?id=${GTM_ID}`}
+        />
+        <script
+          dangerouslySetInnerHTML={{
+            __html: `window.dataLayer = window.dataLayer || [];
+function gtag(){dataLayer.push(arguments);}
+gtag('js', new Date());`,
+          }}
+        />
+      </head>
       <body className="min-h-full bg-ink text-white selection:bg-lime selection:text-ink">
         <a
           href="#main-content"
