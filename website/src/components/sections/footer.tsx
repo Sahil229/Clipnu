@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { ClipkiWordmark } from "@/components/brand/clipki-logo";
+import { ProductHuntBadge } from "@/components/product-hunt-badge";
 import { SUPPORT_EMAIL } from "@/lib/site-config";
 
 export function Footer() {
@@ -21,6 +22,8 @@ export function Footer() {
               with YouTube or Google. Only record and export content you have the
               right to use.
             </p>
+
+            <ProductHuntBadge />
           </div>
 
           <div className="flex flex-col items-start gap-3 sm:items-end text-sm text-muted">

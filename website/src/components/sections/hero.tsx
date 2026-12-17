@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button";
 import { InstallClipkiButton } from "@/components/install-clipki-button";
 import { MagneticWrapper } from "@/components/motion/magnetic-button";
 import { SplitHeading } from "@/components/motion/split-heading";
+import { ProductHuntBadge } from "@/components/product-hunt-badge";
 
 /**
  * Full-bleed Editorial Hero:
@@ -121,6 +122,15 @@ export function HeroSection() {
               Works on YouTube in Google Chrome
             </span>
             <span>Local browser processing</span>
+          </motion.div>
+
+          <motion.div
+            initial={shouldReduceMotion ? false : { opacity: 0, y: 8 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.4, delay: 0.45 }}
+            className="mt-7 flex justify-center"
+          >
+            <ProductHuntBadge />
           </motion.div>
         </div>
       </div>

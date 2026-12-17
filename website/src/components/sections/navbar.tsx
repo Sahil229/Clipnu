@@ -43,7 +43,8 @@ export function Navbar() {
   return (
     <header
       className={cn(
-        "fixed top-0 left-0 right-0 z-50 transition-transform duration-300 ease-out",
+        "fixed left-0 right-0 z-50 transition-[top,transform] duration-300 ease-out",
+        scrolled ? "top-0" : "top-10",
         hidden ? "-translate-y-full" : "translate-y-0"
       )}
     >
