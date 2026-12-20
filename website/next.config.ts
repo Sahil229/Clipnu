@@ -2,6 +2,8 @@ import path from "node:path";
 import type { NextConfig } from "next";
 
 const isDev = process.env.NODE_ENV === "development";
+const isStaticExport =
+  process.env.CF_PAGES === "1" || process.env.STATIC_EXPORT === "true";
 
 const cspDirectives = [
   "default-src 'self'",
@@ -47,8 +49,14 @@ const securityHeaders = [
 
 const nextConfig: NextConfig = {
   poweredByHeader: false,
-  cacheComponents: true,
-  partialPrefetching: true,
+  ...(isStaticExport
+    ? {
+        output: "export",
+        images: {
+          unoptimized: true,
+        },
+      }
+    : {}),
   turbopack: {
     root: path.resolve(__dirname),
     rules: {
@@ -58,14 +66,18 @@ const nextConfig: NextConfig = {
       },
     },
   },
-  async headers() {
-    return [
-      {
-        source: "/:path*",
-        headers: securityHeaders,
-      },
-    ];
-  },
+  ...(isStaticExport
+    ? {}
+    : {
+        async headers() {
+          return [
+            {
+              source: "/:path*",
+              headers: securityHeaders,
+            },
+          ];
+        },
+      }),
 };
 
 export default nextConfig;
