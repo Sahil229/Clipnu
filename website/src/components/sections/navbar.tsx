@@ -6,6 +6,7 @@ import { useReducedMotion } from "motion/react";
 import { ClipkiWordmark } from "@/components/brand/clipki-logo";
 import { InstallClipkiButton } from "@/components/install-clipki-button";
 import { MagneticWrapper } from "@/components/motion/magnetic-button";
+import { useAuth } from "@/components/auth/auth-provider";
 import { cn } from "@/lib/utils";
 
 /**
@@ -16,6 +17,7 @@ import { cn } from "@/lib/utils";
  */
 export function Navbar() {
   const shouldReduceMotion = useReducedMotion();
+  const { user } = useAuth();
   const [scrolled, setScrolled] = React.useState(false);
   const [hidden, setHidden] = React.useState(false);
   const lastScrollY = React.useRef(0);
@@ -79,6 +81,12 @@ export function Navbar() {
             className="inline-flex min-h-[44px] items-center text-xs sm:text-sm font-medium text-muted hover:text-white transition-colors ck-link-underline whitespace-nowrap"
           >
             Help
+          </Link>
+          <Link
+            href={user ? "/account" : "/login"}
+            className="inline-flex min-h-[44px] items-center text-xs sm:text-sm font-medium text-muted hover:text-white transition-colors ck-link-underline whitespace-nowrap"
+          >
+            {user ? "Account" : "Sign In"}
           </Link>
 
           <MagneticWrapper strength={0.18}>

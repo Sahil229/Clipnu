@@ -3,6 +3,7 @@ import { Bricolage_Grotesque, DM_Sans, JetBrains_Mono } from "next/font/google";
 import { SmoothScroll } from "@/components/motion/smooth-scroll";
 import { CustomCursor } from "@/components/motion/custom-cursor";
 import { ProductHuntBanner } from "@/components/product-hunt-badge";
+import { AuthProvider } from "@/components/auth/auth-provider";
 import {
   SITE_NAME,
   SITE_URL,
@@ -137,10 +138,12 @@ gtag('js', new Date());`,
         />
         <CustomCursor />
         <SmoothScroll>
-          <div className="relative z-[2] flex min-h-screen flex-col">
-            <ProductHuntBanner />
-            {children}
-          </div>
+          <AuthProvider>
+            <div className="relative z-[2] flex min-h-screen flex-col">
+              <ProductHuntBanner />
+              {children}
+            </div>
+          </AuthProvider>
         </SmoothScroll>
       </body>
     </html>
