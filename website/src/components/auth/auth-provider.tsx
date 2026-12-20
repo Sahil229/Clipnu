@@ -37,8 +37,14 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   const loadEntitlement = React.useCallback(
     async (activeUser: User | null, forceRefresh = false) => {
-      if (!activeUser || !isApiConfigured()) {
+      if (!activeUser) {
         setEntitlement(null);
+        return;
+      }
+
+      if (!isApiConfigured()) {
+        setEntitlement(null);
+        setError("Backend API URL is not configured.");
         return;
       }
 
