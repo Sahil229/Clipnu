@@ -5,6 +5,7 @@ import { ProductVideoSection } from "@/components/sections/product-video-section
 import { HowItWorksSection } from "@/components/sections/how-it-works";
 import { HeroCaptureAnimation } from "@/components/sections/hero-capture-animation";
 import { WhyClipkiSection } from "@/components/sections/why-clipki";
+import { PricingSection } from "@/components/sections/pricing-section";
 import { FeedbackSection } from "@/components/sections/feedback-section";
 import { Footer } from "@/components/sections/footer";
 import {
@@ -61,6 +62,7 @@ export default function HomePage() {
         </section>
 
         <WhyClipkiSection />
+        <PricingSection />
         <FeedbackSection />
       </main>
       <Footer />

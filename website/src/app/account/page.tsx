@@ -7,6 +7,7 @@ import { Navbar } from "@/components/sections/navbar";
 import { Footer } from "@/components/sections/footer";
 import { Button } from "@/components/ui/button";
 import { useAuth } from "@/components/auth/auth-provider";
+import { LifetimeCheckoutButton } from "@/components/checkout/lifetime-checkout-button";
 
 export default function AccountPage() {
   const {
@@ -159,15 +160,32 @@ export default function AccountPage() {
                 )}
               </div>
 
-              <div className="flex flex-wrap items-center gap-3">
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="md"
-                  onClick={() => signOut()}
-                >
-                  Sign Out
-                </Button>
+              <div className="space-y-4">
+                {entitlement && entitlement.plan === "free" && (
+                  <div className="rounded-lg border border-lime/40 bg-ink/60 p-4">
+                    <p className="font-mono text-xs uppercase tracking-[0.1em] text-lime">
+                      Upgrade to Pro Lifetime
+                    </p>
+                    <p className="mt-1 text-sm text-muted">
+                      Unlock unlimited exports, 50 saved clips, 2K QHD remaster,
+                      and Maximum de-blur with a one-time $49 USD payment.
+                    </p>
+                    <div className="mt-4">
+                      <LifetimeCheckoutButton />
+                    </div>
+                  </div>
+                )}
+
+                <div className="flex flex-wrap items-center gap-3">
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="md"
+                    onClick={() => signOut()}
+                  >
+                    Sign Out
+                  </Button>
+                </div>
               </div>
             </div>
           )}
