@@ -54,12 +54,21 @@ export default function LoginPage() {
   const [submitting, setSubmitting] = React.useState(false);
   const [error, setError] = React.useState<string | null>(null);
   const [notice, setNotice] = React.useState<string | null>(null);
+  const [selectedPlan] = React.useState<"monthly" | "lifetime" | null>(() => {
+    if (typeof window === "undefined") return null;
+    const plan = new URLSearchParams(window.location.search).get("plan");
+    return plan === "monthly" || plan === "lifetime" ? plan : null;
+  });
+
+  const postAuthDestination = selectedPlan
+    ? `/pricing?plan=${selectedPlan}`
+    : "/account";
 
   React.useEffect(() => {
     if (user) {
-      router.replace("/account");
+      router.replace(postAuthDestination);
     }
-  }, [user, router]);
+  }, [user, router, postAuthDestination]);
 
   const handleGoogleSignIn = async () => {
     const auth = getFirebaseAuth();
@@ -72,7 +81,7 @@ export default function LoginPage() {
     setNotice(null);
     try {
       await signInWithPopup(auth, createGoogleProvider());
-      router.replace("/account");
+      router.replace(postAuthDestination);
     } catch (err) {
       setError(mapFirebaseError(err));
     } finally {
@@ -103,10 +112,10 @@ export default function LoginPage() {
           password
         );
         await sendEmailVerification(cred.user).catch(() => {});
-        router.replace("/account");
+        router.replace(postAuthDestination);
       } else {
         await signInWithEmailAndPassword(auth, email.trim(), password);
-        router.replace("/account");
+        router.replace(postAuthDestination);
       }
     } catch (err) {
       setError(mapFirebaseError(err));

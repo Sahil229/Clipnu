@@ -12,7 +12,7 @@ const cspDirectives = [
   "img-src 'self' data: blob: https://www.googletagmanager.com https://*.google-analytics.com https://*.analytics.google.com https://api.producthunt.com https://*.googleusercontent.com https://*.razorpay.com",
   "media-src 'self' blob:",
   "font-src 'self' data:",
-  "connect-src 'self' https://formspree.io https://www.googletagmanager.com https://*.google-analytics.com https://*.analytics.google.com https://identitytoolkit.googleapis.com https://securetoken.googleapis.com https://*.googleapis.com https://*.workers.dev https://api.razorpay.com https://lumberjack.razorpay.com",
+  `connect-src 'self' https://formspree.io https://www.googletagmanager.com https://*.google-analytics.com https://*.analytics.google.com https://identitytoolkit.googleapis.com https://securetoken.googleapis.com https://*.googleapis.com https://*.workers.dev https://api.razorpay.com https://lumberjack.razorpay.com${isDev ? " http://localhost:8787 http://127.0.0.1:8787" : ""}`,
   "frame-src 'self' https://*.firebaseapp.com https://accounts.google.com https://api.razorpay.com https://checkout.razorpay.com",
   "frame-ancestors 'none'",
   "base-uri 'self'",

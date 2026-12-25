@@ -1,7 +1,11 @@
 // Shared types and messaging contracts for Clipnu
 
+export type SupportedPlatform = 'youtube' | 'twitch' | 'kick' | 'unsupported';
+
 export interface YouTubeVideoState {
   isYouTube: boolean;
+  platform?: SupportedPlatform;
+  isLive?: boolean;
   isVideoPage: boolean;
   isPlayerAvailable: boolean;
   isMetadataLoaded: boolean;
@@ -9,11 +13,14 @@ export interface YouTubeVideoState {
   title: string;
   thumbnailUrl: string | null;
   currentTime: number; // in seconds
-  duration: number; // in seconds
+  duration: number; // in seconds (0 for live streams)
   isPlaying: boolean;
 }
 
 export type CompositionRatio = '30/70' | '50/50' | '70/30';
+export type ExportResolution = '1080p' | '2k';
+export type ExportFps = 30 | 60;
+export type ExportQualityPreset = 'standard' | 'high' | 'studio';
 
 export interface SavedClip {
   id: string;
@@ -38,6 +45,37 @@ export interface SavedClip {
   blobSize?: number;
   mimeType?: string;
   isDirectElement?: boolean;
+  hasRawBlob?: boolean;
+  aspectRatio?: AspectRatioOption;
+  resolution?: ExportResolution;
+  fps?: ExportFps;
+  qualityPreset?: ExportQualityPreset;
+  aiCaptions?: AiCaptionsData;
+  captionStyle?: CaptionStyleId;
+}
+
+export interface TimedWord {
+  word: string;
+  start: number; // seconds relative to raw recording start
+  end: number;
+}
+
+export interface TimedCaptionSegment {
+  text: string;
+  start: number;
+  end: number;
+  words: TimedWord[];
+}
+
+export type CaptionStyleId = 'minimal' | 'dynamic_highlight' | 'editorial' | 'kinetic';
+
+export interface AiCaptionsData {
+  segments: TimedCaptionSegment[];
+  language: string;
+  modelId: string;
+  backendUsed: 'webgpu' | 'wasm';
+  generatedAt: number;
+  captionStyle?: CaptionStyleId;
 }
 
 export interface RenderCompositionOptions {
@@ -49,10 +87,18 @@ export interface RenderCompositionOptions {
   captionText?: string;
   captionColor?: 'white' | 'black';
   captionY?: number;
+  aiCaptions?: AiCaptionsData;
+  normalizeAudio?: boolean;
   durationSeconds?: number;
   trimStart?: number;
   trimEnd?: number;
   isDirectElement?: boolean;
+  frameRate?: number;
+  aspectRatio?: AspectRatioOption;
+  resolution?: ExportResolution;
+  fps?: ExportFps;
+  qualityPreset?: ExportQualityPreset;
+  branding?: BrandingConfig;
 }
 
 export interface RenderDiagnostics {
@@ -133,9 +179,112 @@ export type ExtensionMessageType =
   | 'START_RENDER_COMPOSITION'
   | 'RENDER_PROGRESS_UPDATE'
   | 'CANCEL_RENDER_COMPOSITION'
-  | 'DOWNLOAD_CLIP';
+  | 'DOWNLOAD_CLIP'
+  | 'AUTH_GET_STATUS'
+  | 'AUTH_CONNECT_WITH_CODE'
+  | 'AUTH_REFRESH_SESSION'
+  | 'AUTH_DISCONNECT'
+  | 'AUTH_STATUS_CHANGED'
+  | 'GET_USAGE_STATUS'
+  | 'EXPORT_QUOTA_RESERVE'
+  | 'EXPORT_QUOTA_COMMIT'
+  | 'EXPORT_QUOTA_RELEASE';
+
+export type ExtensionAuthStatus =
+  | 'disconnected'
+  | 'connecting'
+  | 'connected'
+  | 'expired'
+  | 'error';
+
+export interface ExtensionUsageSummary {
+  periodKey: string;
+  exportsUsed: number;
+  exportsRemaining: number | null;
+}
+
+export interface ExtensionAuthState {
+  status: ExtensionAuthStatus;
+  userId: string | null;
+  email: string | null;
+  plan: 'free' | 'pro';
+  licenceType: 'none' | 'monthly' | 'lifetime';
+  entitlementStatus: 'active' | 'paused' | 'past_due' | 'cancelled' | 'expired' | null;
+  expiresAt: string | null;
+  usage?: ExtensionUsageSummary;
+  lastVerifiedAt: number | null;
+  errorMessage: string | null;
+}
 
 export interface ExtensionMessage<T = unknown> {
   type: ExtensionMessageType;
   payload?: T;
+}
+
+export type AspectRatioOption = '9:16' | '1:1' | '4:5' | '16:9';
+export type BrandingPosition = 'top-left' | 'top-right' | 'bottom-left' | 'bottom-right';
+
+export interface BrandingConfig {
+  enabled: boolean;
+  handle: string;
+  position: BrandingPosition;
+  opacity: number; // 0.4 to 1.0
+}
+
+export interface CreatorPreset {
+  id: string;
+  schemaVersion: 1;
+  name: string;
+  createdAt: number;
+  updatedAt: number;
+  layout: {
+    compositionRatio: CompositionRatio;
+    splitPercent: number;
+    swapOrder: boolean;
+    aspectRatio: AspectRatioOption;
+  };
+  caption: {
+    color: 'white' | 'black';
+    yPercent: number;
+  };
+  branding: BrandingConfig;
+  exportDefaults: {
+    mode: 'quick' | 'remaster';
+    deblurPreset: 'balanced' | 'maximum';
+    resolution?: ExportResolution;
+    fps?: ExportFps;
+    quality?: ExportQualityPreset;
+  };
+}
+
+export type ExportAttemptStatus = 'completed' | 'cancelled' | 'failed';
+
+export interface ExportAttemptResult {
+  exportAttemptId: string;
+  clipId: string;
+  mode: 'quick' | 'remaster';
+  status: ExportAttemptStatus;
+  completedAt: number;
+  errorMessage?: string;
+}
+
+export interface BatchExportProgress {
+  currentIndex: number; // 1-based
+  totalCount: number;
+  currentClipTitle: string;
+  clipProgress: number; // 0-100
+  overallProgress: number; // 0-100
+  phase: 'preparing' | 'remastering' | 'packaging' | 'completed' | 'cancelled' | 'error';
+}
+
+export interface BatchExportResult {
+  exportAttemptId: string;
+  mode: 'quick' | 'remaster';
+  totalRequested: number;
+  completedClipIds: string[];
+  failedClipIds: string[];
+  zipDispatched: boolean;
+  cancelled: boolean;
+  totalBytes: number;
+  errorMessage?: string;
 }

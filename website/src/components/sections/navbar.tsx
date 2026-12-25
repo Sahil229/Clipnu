@@ -77,6 +77,12 @@ export function Navbar() {
             How It Works
           </Link>
           <Link
+            href="/pricing"
+            className="inline-flex min-h-[44px] items-center text-xs sm:text-sm font-medium text-muted hover:text-white transition-colors ck-link-underline whitespace-nowrap"
+          >
+            Pricing
+          </Link>
+          <Link
             href="/help"
             className="inline-flex min-h-[44px] items-center text-xs sm:text-sm font-medium text-muted hover:text-white transition-colors ck-link-underline whitespace-nowrap"
           >

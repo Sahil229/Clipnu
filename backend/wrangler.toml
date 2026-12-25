@@ -1,0 +1,17 @@
+name = "clipki-api-staging"
+main = "src/index.ts"
+compatibility_date = "2025-04-01"
+
+[vars]
+ENVIRONMENT = "staging"
+FIREBASE_PROJECT_ID = "clipki"
+ALLOWED_ORIGINS = "https://clipki-staging.pages.dev,http://localhost:3000"
+ALLOWED_EXTENSION_IDS = "affpapeicncdlkdefgfpkhleibepnkje,ielbmjdbkeomicipociemlbhkjnaongj"
+RAZORPAY_MONTHLY_PLAN_ID = ""
+RAZORPAY_MONTHLY_TOTAL_COUNT = "1200"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "clipki-db-staging"
+database_id = "a573b637-faa4-4b98-a898-ebc61e95d111"
+migrations_dir = "migrations"
