@@ -1,8 +1,10 @@
 import type { Metadata } from "next";
+import { Suspense } from "react";
 import Link from "next/link";
 import { Navbar } from "@/components/sections/navbar";
 import { Footer } from "@/components/sections/footer";
 import { FeedbackForm } from "@/components/feedback-form";
+import { ContactPageContent } from "@/components/contact-page-client";
 import { SUPPORT_EMAIL } from "@/lib/site-config";
 
 export const metadata: Metadata = {
@@ -32,22 +34,30 @@ export default function ContactPage() {
       <Navbar />
       <main id="main-content" className="flex-1 pt-28 pb-20 sm:pt-36 sm:pb-28">
         <div className="mx-auto max-w-3xl px-4 sm:px-6">
-          <header className="border-b border-line pb-8">
-            <span className="font-mono text-xs uppercase tracking-[0.14em] text-lime">
-              Contact
-            </span>
-            <h1 className="mt-3 font-[family-name:var(--font-display)] text-4xl sm:text-5xl font-extrabold tracking-[-0.03em] text-white">
-              Help us make Clipki better.
-            </h1>
-            <p className="mt-3 text-base leading-relaxed text-muted">
-              Clipki is evolving. Have an idea, found a bug or want to suggest
-              an improvement? We&apos;d love to hear from you.
-            </p>
-          </header>
+          <Suspense
+            fallback={
+              <>
+                <header className="border-b border-line pb-8">
+                  <span className="font-mono text-xs uppercase tracking-[0.14em] text-lime">
+                    Contact
+                  </span>
+                  <h1 className="mt-3 font-[family-name:var(--font-display)] text-4xl sm:text-5xl font-extrabold tracking-[-0.03em] text-white">
+                    Help us make Clipki better.
+                  </h1>
+                  <p className="mt-3 text-base leading-relaxed text-muted">
+                    Clipki is evolving. Have an idea, found a bug or want to
+                    suggest an improvement? We&apos;d love to hear from you.
+                  </p>
+                </header>
 
-          <div className="mt-10 rounded-[var(--ck-radius-lg)] border border-line bg-ink-deep p-6 sm:p-8">
-            <FeedbackForm tone="dark" idPrefix="contact-feedback" />
-          </div>
+                <div className="mt-10 rounded-[var(--ck-radius-lg)] border border-line bg-ink-deep p-6 sm:p-8">
+                  <FeedbackForm tone="dark" idPrefix="contact-feedback" />
+                </div>
+              </>
+            }
+          >
+            <ContactPageContent />
+          </Suspense>
 
           <section
             aria-label="Direct contact"

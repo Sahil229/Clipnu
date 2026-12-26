@@ -15,11 +15,24 @@ const CATEGORIES = [
   "Other",
 ] as const;
 
+export const UNINSTALL_REASONS = [
+  "Couldn't figure out how to use it",
+  "Clipping didn't work properly",
+  "Video or audio quality wasn't good enough",
+  "Too slow or buggy",
+  "Missing features I needed",
+  "Found a better alternative",
+  "Don't need it anymore",
+  "Pricing / Pro features",
+  "Other",
+] as const;
+
 type FeedbackCategory = (typeof CATEGORIES)[number];
 
 interface FeedbackFormProps {
   tone?: "light" | "dark";
   idPrefix?: string;
+  mode?: "default" | "extension-uninstall";
 }
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -27,11 +40,14 @@ const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 export function FeedbackForm({
   tone = "light",
   idPrefix = "feedback",
+  mode = "default",
 }: FeedbackFormProps) {
+  const isUninstallFlow = mode === "extension-uninstall";
   const [name, setName] = React.useState("");
   const [email, setEmail] = React.useState("");
   const [category, setCategory] =
     React.useState<FeedbackCategory>("General Feedback");
+  const [selectedReasons, setSelectedReasons] = React.useState<string[]>([]);
   const [message, setMessage] = React.useState("");
   const [honeypot, setHoneypot] = React.useState("");
 
@@ -65,12 +81,21 @@ export function FeedbackForm({
       errors.email = "Please enter a valid email address or leave it blank.";
     }
 
-    if (!trimmedMessage) {
-      errors.message = "Please enter your feedback message.";
-    } else if (trimmedMessage.length < 5) {
-      errors.message = "Please write at least 5 characters.";
-    } else if (trimmedMessage.length > 4000) {
-      errors.message = "Message must be 4,000 characters or fewer.";
+    if (isUninstallFlow) {
+      if (selectedReasons.length === 0 && !trimmedMessage) {
+        errors.message =
+          "Please select at least one reason or share a brief comment.";
+      } else if (trimmedMessage.length > 4000) {
+        errors.message = "Message must be 4,000 characters or fewer.";
+      }
+    } else {
+      if (!trimmedMessage) {
+        errors.message = "Please enter your feedback message.";
+      } else if (trimmedMessage.length < 5) {
+        errors.message = "Please write at least 5 characters.";
+      } else if (trimmedMessage.length > 4000) {
+        errors.message = "Message must be 4,000 characters or fewer.";
+      }
     }
 
     setFieldErrors(errors);
@@ -104,20 +129,36 @@ export function FeedbackForm({
     setStatus("submitting");
 
     try {
+      const trimmedMessage = message.trim();
+      const payload = isUninstallFlow
+        ? {
+            name: name.trim() || undefined,
+            email: email.trim() || undefined,
+            category: "Extension Uninstall",
+            uninstallReasons:
+              selectedReasons.length > 0
+                ? selectedReasons.join(", ")
+                : undefined,
+            message: trimmedMessage || "(No additional comments provided)",
+            _subject: "[Clipki Uninstall Feedback]",
+            source: "extension-uninstall",
+          }
+        : {
+            name: name.trim() || undefined,
+            email: email.trim() || undefined,
+            category,
+            message: trimmedMessage,
+            _subject: `[Clipki Feedback] ${category}`,
+            source: "clipki-website",
+          };
+
       const response = await fetch(FORMSPREE_ENDPOINT, {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
           Accept: "application/json",
         },
-        body: JSON.stringify({
-          name: name.trim() || undefined,
-          email: email.trim() || undefined,
-          category,
-          message: message.trim(),
-          _subject: `[Clipki Feedback] ${category}`,
-          source: "clipki-website",
-        }),
+        body: JSON.stringify(payload),
       });
 
       if (!response.ok) {
@@ -143,11 +184,14 @@ export function FeedbackForm({
 
       setStatus("success");
       setStatusMessage(
-        "Thanks for sharing your feedback. Your message has been sent."
+        isUninstallFlow
+          ? "Thank you for your feedback. It helps us make Clipki better."
+          : "Thanks for sharing your feedback. Your message has been sent."
       );
       setName("");
       setEmail("");
       setCategory("General Feedback");
+      setSelectedReasons([]);
       setMessage("");
       setFieldErrors({});
     } catch {
@@ -231,40 +275,101 @@ export function FeedbackForm({
         </div>
       </div>
 
-      <div>
-        <label htmlFor={`${idPrefix}-category`} className={labelClass}>
-          Feedback category
-        </label>
-        <select
-          id={`${idPrefix}-category`}
-          name="category"
-          value={category}
-          onChange={(e) => setCategory(e.target.value as FeedbackCategory)}
-          className={cn(
-            "flex h-12 w-full rounded-[var(--ck-radius)] px-4 text-[15px] font-medium transition-colors",
-            tone === "light" ? controlLightClass : controlDarkClass
-          )}
-        >
-          {CATEGORIES.map((cat) => (
-            <option key={cat} value={cat}>
-              {cat}
-            </option>
-          ))}
-        </select>
-      </div>
+      {isUninstallFlow ? (
+        <div>
+          <p className={labelClass}>
+            What made you uninstall Clipki?{" "}
+            <span className="opacity-70">(optional)</span>
+          </p>
+          <div
+            role="group"
+            aria-label="What made you uninstall Clipki?"
+            className="flex flex-wrap gap-2"
+          >
+            {UNINSTALL_REASONS.map((reason) => {
+              const selected = selectedReasons.includes(reason);
+              return (
+                <button
+                  key={reason}
+                  type="button"
+                  aria-pressed={selected}
+                  onClick={() => {
+                    setSelectedReasons((prev) =>
+                      prev.includes(reason)
+                        ? prev.filter((item) => item !== reason)
+                        : [...prev, reason]
+                    );
+                    if (fieldErrors.message) {
+                      setFieldErrors((prev) => ({
+                        ...prev,
+                        message: undefined,
+                      }));
+                    }
+                  }}
+                  className={cn(
+                    "rounded-full border px-3.5 py-2 text-xs font-medium transition-colors text-left cursor-pointer",
+                    selected
+                      ? "border-lime bg-lime/15 text-lime"
+                      : tone === "light"
+                        ? "border-ink/25 bg-ink text-white hover:border-ink/50"
+                        : "border-line bg-surface text-muted hover:border-white/30 hover:text-white"
+                  )}
+                >
+                  {reason}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      ) : (
+        <div>
+          <label htmlFor={`${idPrefix}-category`} className={labelClass}>
+            Feedback category
+          </label>
+          <select
+            id={`${idPrefix}-category`}
+            name="category"
+            value={category}
+            onChange={(e) => setCategory(e.target.value as FeedbackCategory)}
+            className={cn(
+              "flex h-12 w-full rounded-[var(--ck-radius)] px-4 text-[15px] font-medium transition-colors",
+              tone === "light" ? controlLightClass : controlDarkClass
+            )}
+          >
+            {CATEGORIES.map((cat) => (
+              <option key={cat} value={cat}>
+                {cat}
+              </option>
+            ))}
+          </select>
+        </div>
+      )}
 
       <div>
         <label htmlFor={`${idPrefix}-message`} className={labelClass}>
-          Message <span aria-hidden="true">*</span>
-          <span className="sr-only">(required)</span>
+          {isUninstallFlow ? (
+            <>
+              What could we have done better?{" "}
+              <span className="opacity-70">(optional)</span>
+            </>
+          ) : (
+            <>
+              Message <span aria-hidden="true">*</span>
+              <span className="sr-only">(required)</span>
+            </>
+          )}
         </label>
         <textarea
           id={`${idPrefix}-message`}
           name="message"
           rows={4}
-          required
+          required={!isUninstallFlow}
           maxLength={4000}
-          placeholder="Tell us what happened, what you expected, or what would make Clipki better..."
+          placeholder={
+            isUninstallFlow
+              ? "Share any details about what didn't work or what you'd like to see improved..."
+              : "Tell us what happened, what you expected, or what would make Clipki better..."
+          }
           value={message}
           onChange={(e) => {
             setMessage(e.target.value);
