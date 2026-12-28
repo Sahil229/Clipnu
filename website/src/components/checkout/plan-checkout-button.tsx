@@ -7,10 +7,12 @@ import { Button } from "@/components/ui/button";
 import { useAuth } from "@/components/auth/auth-provider";
 import {
   createLifetimeOrder,
+  createSubscriptionCheckout,
   verifyLifetimePayment,
+  verifySubscriptionPayment,
 } from "@/lib/api";
 
-export type CheckoutPlanType = "monthly" | "lifetime";
+export type CheckoutPlanType = "monthly" | "yearly" | "lifetime";
 
 type CheckoutStatus =
   | "idle"
@@ -71,11 +73,13 @@ export function PlanCheckoutButton({
   className,
   label,
   variant = "primary",
+  available = true,
 }: {
   planType: CheckoutPlanType;
   className?: string;
   label?: string;
   variant?: "primary" | "outline";
+  available?: boolean;
 }) {
   const router = useRouter();
   const { user, entitlement, loading, refreshEntitlement } = useAuth();
@@ -85,17 +89,32 @@ export function PlanCheckoutButton({
 
   const isAlreadyLifetime =
     entitlement?.plan === "pro" && entitlement?.licenceType === "lifetime";
+  const isAlreadyActiveSub =
+    entitlement?.plan === "pro" &&
+    (entitlement?.licenceType === "monthly" ||
+      entitlement?.licenceType === "yearly") &&
+    entitlement?.status === "active";
+
+  const isDisabledForCurrentPlan =
+    isAlreadyLifetime ||
+    (planType !== "lifetime" && isAlreadyActiveSub);
 
   const isBusy =
     status === "creating" ||
     status === "checkout_open" ||
     status === "verifying";
 
-  const defaultLabel = "Get Pro Lifetime — $49";
+  const defaultLabel =
+    planType === "monthly"
+      ? "Get Pro Monthly — $8/mo"
+      : planType === "yearly"
+        ? "Get Pro Yearly — $49/yr"
+        : "Get Lifetime Access";
 
   const handleCheckout = async () => {
-    if (planType === "monthly") return;
-    if (!user || inFlightRef.current || isBusy || isAlreadyLifetime) return;
+    if (!available || !user || inFlightRef.current || isBusy || isDisabledForCurrentPlan) {
+      return;
+    }
 
     inFlightRef.current = true;
     setStatus("creating");
@@ -136,14 +155,19 @@ export function PlanCheckoutButton({
           setMessage("Verifying payment with Clipki server...");
           try {
             const freshToken = await user.getIdToken();
-            const verifiedEntitlement = await verifyLifetimePayment(
-              freshToken,
-              {
-                orderId: response.razorpay_order_id || "",
-                paymentId: response.razorpay_payment_id,
-                signature: response.razorpay_signature,
-              }
-            );
+            const verifiedEntitlement =
+              planType === "lifetime"
+                ? await verifyLifetimePayment(freshToken, {
+                    orderId: response.razorpay_order_id || "",
+                    paymentId: response.razorpay_payment_id,
+                    signature: response.razorpay_signature,
+                  })
+                : await verifySubscriptionPayment(freshToken, {
+                    planType,
+                    subscriptionId: response.razorpay_subscription_id || "",
+                    paymentId: response.razorpay_payment_id,
+                    signature: response.razorpay_signature,
+                  });
 
             await refreshEntitlement(false);
 
@@ -170,12 +194,23 @@ export function PlanCheckoutButton({
         },
       };
 
-      const order = await createLifetimeOrder(idToken);
-      rzpOptions.key = order.keyId;
-      rzpOptions.amount = order.amount;
-      rzpOptions.currency = order.currency;
-      rzpOptions.order_id = order.orderId;
-      rzpOptions.description = "Clipki Pro Lifetime Licence ($49 USD one-time)";
+      if (planType === "lifetime") {
+        const order = await createLifetimeOrder(idToken);
+        const dollars = (order.amount / 100).toFixed(0);
+        rzpOptions.key = order.keyId;
+        rzpOptions.amount = order.amount;
+        rzpOptions.currency = order.currency;
+        rzpOptions.order_id = order.orderId;
+        rzpOptions.description = `Clipki Pro Lifetime Licence ($${dollars} USD one-time)`;
+      } else {
+        const sub = await createSubscriptionCheckout(idToken, planType);
+        rzpOptions.key = sub.keyId;
+        rzpOptions.subscription_id = sub.subscriptionId;
+        rzpOptions.description =
+          planType === "yearly"
+            ? "Clipki Pro Yearly Subscription ($49 USD/year)"
+            : "Clipki Pro Monthly Subscription ($8 USD/month)";
+      }
 
       const rzp = new window.Razorpay(rzpOptions);
       rzp.on("payment.failed", (resp) => {
@@ -202,10 +237,12 @@ export function PlanCheckoutButton({
     }
   };
 
-  if (planType === "monthly") {
+  if (planType !== "lifetime" && !available) {
     return (
       <Button disabled size="md" variant="outline" className={className}>
-        Pro Monthly — Coming Soon
+        {planType === "monthly"
+          ? "Pro Monthly — Pending Razorpay Setup"
+          : "Pro Yearly — Pending Razorpay Setup"}
       </Button>
     );
   }
@@ -230,6 +267,16 @@ export function PlanCheckoutButton({
     return (
       <Button disabled size="md" variant="outline" className={className}>
         Pro Lifetime Active
+      </Button>
+    );
+  }
+
+  if (planType !== "lifetime" && isAlreadyActiveSub) {
+    return (
+      <Button disabled size="md" variant="outline" className={className}>
+        {entitlement?.licenceType === planType
+          ? `Pro ${planType === "yearly" ? "Yearly" : "Monthly"} Active`
+          : "Active Subscription"}
       </Button>
     );
   }

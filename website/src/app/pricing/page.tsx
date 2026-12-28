@@ -8,10 +8,12 @@ import { useAuth } from "@/components/auth/auth-provider";
 
 export default function PricingPage() {
   const { user } = useAuth();
-  const [selectedPlan] = React.useState<"monthly" | "lifetime" | null>(() => {
+  const [selectedPlan] = React.useState<"monthly" | "yearly" | "lifetime" | null>(() => {
     if (typeof window === "undefined") return null;
     const plan = new URLSearchParams(window.location.search).get("plan");
-    return plan === "monthly" || plan === "lifetime" ? plan : null;
+    return plan === "monthly" || plan === "yearly" || plan === "lifetime"
+      ? plan
+      : null;
   });
 
   return (
@@ -24,7 +26,11 @@ export default function PricingPage() {
               Signed in as <strong className="text-lime">{user.email}</strong>.
               Click the{" "}
               <strong>
-                {selectedPlan === "monthly" ? "Pro Monthly" : "Pro Lifetime"}
+                {selectedPlan === "monthly"
+                  ? "Pro Monthly"
+                  : selectedPlan === "yearly"
+                    ? "Pro Yearly"
+                    : "Pro Lifetime"}
               </strong>{" "}
               button below to complete your checkout.
             </div>

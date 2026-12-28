@@ -1,5 +1,5 @@
 export type PlanType = "free" | "pro";
-export type LicenceType = "none" | "monthly" | "lifetime";
+export type LicenceType = "none" | "monthly" | "yearly" | "lifetime";
 export type EntitlementStatus =
   | "active"
   | "paused"
@@ -44,6 +44,51 @@ export function isApiConfigured(): boolean {
 
 export function getApiBaseUrl(): string {
   return API_BASE_URL;
+}
+
+export interface PublicPricingResponse {
+  currency: "USD";
+  lifetime: {
+    amountCents: number;
+    standardAmountCents: number;
+    introActive: boolean;
+  };
+  monthly: {
+    amountCents: number;
+    referenceAmountCents: number;
+    available: boolean;
+  };
+  yearly: {
+    amountCents: number;
+    referenceAmountCents: number;
+    available: boolean;
+  };
+}
+
+export async function fetchPublicPricing(): Promise<PublicPricingResponse> {
+  if (!API_BASE_URL) {
+    throw new Error("Backend API URL is not configured");
+  }
+
+  const response = await fetch(`${API_BASE_URL}/api/pricing`, {
+    method: "GET",
+    cache: "no-store",
+  });
+
+  const payload = (await response.json().catch(() => null)) as
+    | { ok: true; data: PublicPricingResponse }
+    | { ok: false; error?: { code?: string; message?: string } }
+    | null;
+
+  if (!response.ok || !payload || !payload.ok) {
+    const message =
+      payload && !payload.ok && payload.error?.message
+        ? payload.error.message
+        : `Pricing request failed (${response.status})`;
+    throw new Error(message);
+  }
+
+  return payload.data;
 }
 
 export async function fetchAuthoritativeEntitlement(
@@ -158,14 +203,20 @@ export async function verifyLifetimePayment(
   return payload.data;
 }
 
-export interface MonthlySubscriptionResponse {
+export interface SubscriptionCheckoutResponse {
   subscriptionId: string;
   keyId: string;
+  planType: "monthly" | "yearly";
+  amount: number;
+  currency: string;
 }
 
-export async function createMonthlySubscription(
-  idToken: string
-): Promise<MonthlySubscriptionResponse> {
+export type MonthlySubscriptionResponse = SubscriptionCheckoutResponse;
+
+export async function createSubscriptionCheckout(
+  idToken: string,
+  planType: "monthly" | "yearly"
+): Promise<SubscriptionCheckoutResponse> {
   if (!API_BASE_URL) {
     throw new Error("Backend API URL is not configured");
   }
@@ -174,12 +225,14 @@ export async function createMonthlySubscription(
     method: "POST",
     headers: {
       Authorization: `Bearer ${idToken}`,
+      "Content-Type": "application/json",
     },
+    body: JSON.stringify({ planType }),
     cache: "no-store",
   });
 
   const payload = (await response.json().catch(() => null)) as
-    | { ok: true; data: MonthlySubscriptionResponse }
+    | { ok: true; data: SubscriptionCheckoutResponse }
     | { ok: false; error?: { code?: string; message?: string } }
     | null;
 
@@ -194,9 +247,16 @@ export async function createMonthlySubscription(
   return payload.data;
 }
 
-export async function verifyMonthlyPayment(
+export async function createMonthlySubscription(
+  idToken: string
+): Promise<SubscriptionCheckoutResponse> {
+  return createSubscriptionCheckout(idToken, "monthly");
+}
+
+export async function verifySubscriptionPayment(
   idToken: string,
   input: {
+    planType: "monthly" | "yearly";
     subscriptionId: string;
     paymentId: string;
     signature: string;
@@ -213,7 +273,7 @@ export async function verifyMonthlyPayment(
       "Content-Type": "application/json",
     },
     body: JSON.stringify({
-      planType: "monthly",
+      planType: input.planType,
       subscriptionId: input.subscriptionId,
       paymentId: input.paymentId,
       signature: input.signature,
@@ -235,6 +295,17 @@ export async function verifyMonthlyPayment(
   }
 
   return payload.data;
+}
+
+export async function verifyMonthlyPayment(
+  idToken: string,
+  input: {
+    subscriptionId: string;
+    paymentId: string;
+    signature: string;
+  }
+): Promise<AuthoritativeEntitlement> {
+  return verifySubscriptionPayment(idToken, { ...input, planType: "monthly" });
 }
 
 export async function cancelMonthlySubscription(
@@ -262,6 +333,76 @@ export async function cancelMonthlySubscription(
       payload && !payload.ok && payload.error?.message
         ? payload.error.message
         : `Subscription cancellation failed (${response.status})`;
+    throw new Error(message);
+  }
+
+  return payload.data;
+}
+
+export interface ProDeviceStatus {
+  bound: boolean;
+  deviceLabel: string | null;
+  lastActiveAt: string | null;
+  boundAt: string | null;
+  transferCount: number;
+}
+
+export async function fetchProDeviceStatus(
+  idToken: string
+): Promise<ProDeviceStatus> {
+  if (!API_BASE_URL) {
+    throw new Error("Backend API URL is not configured");
+  }
+
+  const response = await fetch(`${API_BASE_URL}/api/auth/device`, {
+    method: "GET",
+    headers: {
+      Authorization: `Bearer ${idToken}`,
+    },
+    cache: "no-store",
+  });
+
+  const payload = (await response.json().catch(() => null)) as
+    | { ok: true; data: ProDeviceStatus }
+    | { ok: false; error?: { code?: string; message?: string } }
+    | null;
+
+  if (!response.ok || !payload || !payload.ok) {
+    const message =
+      payload && !payload.ok && payload.error?.message
+        ? payload.error.message
+        : `Failed to fetch device status (${response.status})`;
+    throw new Error(message);
+  }
+
+  return payload.data;
+}
+
+export async function releaseProDevice(
+  idToken: string
+): Promise<{ released: boolean; transferCount: number }> {
+  if (!API_BASE_URL) {
+    throw new Error("Backend API URL is not configured");
+  }
+
+  const response = await fetch(`${API_BASE_URL}/api/auth/device/release`, {
+    method: "POST",
+    headers: {
+      Authorization: `Bearer ${idToken}`,
+    },
+    cache: "no-store",
+  });
+
+  const payload = (await response.json().catch(() => null)) as
+    | { ok: true; data: { released: boolean; transferCount: number } }
+    | { ok: false; error?: { code?: string; message?: string } }
+    | null;
+
+  if (!response.ok || !payload || !payload.ok) {
+    const message =
+      payload && !payload.ok && payload.error?.message
+        ? payload.error.message
+        : `Failed to release device (${response.status})`;
     throw new Error(message);
   }
 
