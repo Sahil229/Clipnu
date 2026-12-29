@@ -23,7 +23,7 @@ export function ProductHuntBadge({ className }: { className?: string }) {
       {/* eslint-disable-next-line @next/next/no-img-element */}
       <img
         src={PRODUCT_HUNT_BADGE_SRC}
-        alt="Clipki - Capture YouTube moments as they happen | Product Hunt"
+        alt="Clipki - Real-time video clipping for YouTube, Twitch, and Kick | Product Hunt"
         width={250}
         height={54}
         className="h-[48px] w-auto sm:h-[54px]"

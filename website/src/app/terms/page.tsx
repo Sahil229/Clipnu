@@ -39,7 +39,7 @@ export default function TermsPage() {
               Terms of Use
             </h1>
             <p className="mt-3 font-mono text-xs text-muted">
-              Last updated: December 9, 2026
+              Last updated: December 29, 2026
             </p>
           </header>
 
@@ -99,9 +99,9 @@ export default function TermsPage() {
               </h2>
               <p>
                 Clipki is an independent browser extension and is not
-                affiliated with, endorsed by, or sponsored by YouTube or Google.
-                Changes to third-party websites or browser APIs may affect how
-                Clipki works.
+                affiliated with, endorsed by, or sponsored by YouTube, Twitch,
+                Kick, or Google. Changes to third-party websites or browser APIs
+                may affect how Clipki works.
               </p>
             </section>
 
@@ -119,7 +119,72 @@ export default function TermsPage() {
 
             <section className="space-y-3">
               <h2 className="text-xl font-bold tracking-[-0.015em] text-white">
-                7. Warranty disclaimer
+                7. Billing, subscriptions, and payments
+              </h2>
+              <p>
+                Clipki offers a Free tier and paid Clipki Pro plans (Pro
+                Monthly, Pro Yearly, and Pro Lifetime) priced in USD. Payments
+                are processed securely by Razorpay. By starting a paid checkout,
+                you authorize Razorpay to charge your selected payment method for
+                the applicable plan amount and any applicable taxes or currency
+                conversion fees applied by your card issuer.
+              </p>
+              <p>
+                <strong className="text-white">Automatic renewals:</strong> Pro
+                Monthly and Pro Yearly subscriptions automatically renew at the
+                end of each billing cycle until cancelled.
+              </p>
+              <p>
+                <strong className="text-white">
+                  Subscription cancellation:
+                </strong>{" "}
+                You may cancel your Pro Monthly or Pro Yearly subscription at
+                any time from your Clipki Account page. Cancellation takes
+                effect at the end of your current paid billing cycle, and you
+                retain Pro access through the end of that period.
+              </p>
+              <p>
+                <strong className="text-white">
+                  Pro account &amp; device limits:
+                </strong>{" "}
+                All Clipki Pro plans (Monthly, Yearly, and Lifetime) are
+                licensed for one active Chrome browser installation at a time.
+                You can release and transfer your active Pro device at any time
+                from your Clipki Account page.
+              </p>
+              <p>
+                <strong className="text-white">
+                  Lifetime purchase scope:
+                </strong>{" "}
+                A Pro Lifetime purchase is a one-time payment that grants
+                ongoing access to Clipki Pro features—including future features
+                added to Clipki Pro—for the lifetime of the Clipki Pro service,
+                without recurring charges, subject to these Terms of Use and
+                your account remaining in good standing.
+              </p>
+              <p>
+                <strong className="text-white">Refund policy:</strong> You may
+                request a refund within 14 days of your purchase date (for a
+                one-time Pro Lifetime purchase or an initial/renewal
+                subscription charge). To submit a refund request, email{" "}
+                <a
+                  href={`mailto:${SUPPORT_EMAIL}`}
+                  className="font-mono text-sm text-white hover:text-lime transition-colors ck-link-underline"
+                >
+                  {SUPPORT_EMAIL}
+                </a>{" "}
+                with your account email address and your Razorpay payment or
+                order reference. Approved refunds are processed back to your
+                original payment method through Razorpay; actual settlement
+                timing depends on Razorpay and your card issuer or bank. Nothing
+                in this policy limits any mandatory statutory consumer rights
+                that apply in your jurisdiction.
+              </p>
+            </section>
+
+            <section className="space-y-3">
+              <h2 className="text-xl font-bold tracking-[-0.015em] text-white">
+                8. Warranty disclaimer
               </h2>
               <p>
                 To the extent permitted by applicable law, Clipki is provided
@@ -132,7 +197,7 @@ export default function TermsPage() {
 
             <section className="space-y-3">
               <h2 className="text-xl font-bold tracking-[-0.015em] text-white">
-                8. Limitation of liability
+                9. Limitation of liability
               </h2>
               <p>
                 To the extent permitted by applicable law, the creator(s) of
@@ -145,7 +210,7 @@ export default function TermsPage() {
 
             <section className="space-y-3">
               <h2 className="text-xl font-bold tracking-[-0.015em] text-white">
-                9. Changes to these terms
+                10. Changes to these terms
               </h2>
               <p>
                 We may update these Terms of Use from time to time. Updated
@@ -156,7 +221,7 @@ export default function TermsPage() {
 
             <section className="space-y-3">
               <h2 className="text-xl font-bold tracking-[-0.015em] text-white">
-                10. Contact
+                11. Contact
               </h2>
               <p>
                 Questions about these terms can be sent to{" "}

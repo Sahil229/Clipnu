@@ -50,7 +50,7 @@ export function getSoftwareApplicationJsonLd() {
     browserRequirements: "Google Chrome",
     url: SITE_URL,
     description:
-      "A Chrome extension for capturing YouTube video moments in real time, combining video regions in a vertical composition, and previewing and exporting clips locally.",
+      "A Chrome extension for capturing moments in real time while watching YouTube, Twitch, and Kick—with split-screen or vertical framing, subtitles, and local browser export.",
     offers: {
       "@type": "Offer",
       price: "0",

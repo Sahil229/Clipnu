@@ -8,10 +8,12 @@ import { Footer } from "@/components/sections/footer";
 import { Button } from "@/components/ui/button";
 
 export default function CheckoutFailurePage() {
-  const [planParam] = React.useState<"monthly" | "lifetime">(() => {
+  const [planParam] = React.useState<"monthly" | "yearly" | "lifetime">(() => {
     if (typeof window === "undefined") return "lifetime";
     const p = new URLSearchParams(window.location.search).get("plan");
-    return p === "monthly" || p === "lifetime" ? p : "lifetime";
+    return p === "monthly" || p === "yearly" || p === "lifetime"
+      ? p
+      : "lifetime";
   });
   const [reason] = React.useState<string>(() => {
     if (typeof window === "undefined") {

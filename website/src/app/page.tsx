@@ -15,24 +15,24 @@ import {
 
 export const metadata: Metadata = {
   title: {
-    absolute: "Clipki – Real-Time Video Clipping Chrome Extension",
+    absolute: "Clipki – Real-Time Video Clipping Studio in Chrome",
   },
   description:
-    "Clipki is a real-time video clipping Chrome extension for YouTube. Capture moments while you watch, combine regions into 9:16 vertical clips, and export locally.",
+    "Capture moments in real time as you watch YouTube, Twitch, and Kick. Frame split-screen or vertical layouts, add subtitles, and export short-form clips locally.",
   alternates: {
     canonical: "/",
   },
   openGraph: {
-    title: "Clipki – Real-Time Video Clipping Chrome Extension",
+    title: "Clipki – Real-Time Video Clipping Studio in Chrome",
     description:
-      "Capture YouTube video moments in real time, combine regions into a vertical 9:16 composition, and export clips locally in your browser.",
+      "Capture moments in real time as you watch YouTube, Twitch, and Kick. Frame split-screen or vertical layouts, add subtitles, and export short-form clips locally.",
     url: "/",
   },
   twitter: {
     card: "summary_large_image",
-    title: "Clipki – Real-Time Video Clipping Chrome Extension",
+    title: "Clipki – Real-Time Video Clipping Studio in Chrome",
     description:
-      "Capture YouTube video moments in real time, combine regions into a vertical 9:16 composition, and export clips locally in your browser.",
+      "Capture moments in real time as you watch YouTube, Twitch, and Kick. Frame split-screen or vertical layouts, add subtitles, and export short-form clips locally.",
   },
 };
 

@@ -19,8 +19,8 @@ export function Footer() {
 
             <p className="text-sm leading-relaxed text-muted">
               Clipki is an independent browser extension and is not affiliated
-              with YouTube or Google. Only record and export content you have the
-              right to use.
+              with YouTube, Twitch, Kick, or Google. Only record and export
+              content you have the right to use.
             </p>
 
             <ProductHuntBadge />
@@ -36,6 +36,12 @@ export function Footer() {
                 className="inline-flex min-h-[44px] items-center hover:text-white transition-colors ck-link-underline"
               >
                 How It Works
+              </Link>
+              <Link
+                href="/pricing"
+                className="inline-flex min-h-[44px] items-center hover:text-white transition-colors ck-link-underline"
+              >
+                Pricing
               </Link>
               <Link
                 href="/help"

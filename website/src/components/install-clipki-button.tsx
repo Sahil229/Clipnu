@@ -145,10 +145,11 @@ export function InstallClipkiButton({
                 id="install-dialog-desc"
                 className="mt-3 text-sm leading-relaxed text-muted"
               >
-                Clipki is a Chrome extension for capturing video moments on
-                YouTube into vertical clips. The public Chrome Web Store listing
-                URL is not connected yet—once published, this button will take
-                you straight to the store page.
+                Clipki is a Chrome extension for capturing moments in real time
+                on YouTube, Twitch, and Kick and exporting short-form clips
+                locally. The public Chrome Web Store listing URL is not
+                connected yet—once published, this button will take you straight
+                to the store page.
               </p>
 
               <div className="mt-6 flex flex-wrap items-center gap-3">

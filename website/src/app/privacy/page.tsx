@@ -7,21 +7,21 @@ import { SUPPORT_EMAIL } from "@/lib/site-config";
 export const metadata: Metadata = {
   title: "Privacy Policy",
   description:
-    "How Clipki handles browser permissions, local IndexedDB clip storage on youtube.com, website feedback submissions, and hosting.",
+    "How Clipki handles local video processing, browser storage, installation identifiers, accounts, and payments.",
   alternates: {
     canonical: "/privacy",
   },
   openGraph: {
     title: "Privacy Policy · Clipki",
     description:
-      "How Clipki handles browser permissions, local clip storage, and website feedback.",
+      "How Clipki handles local video processing, browser storage, accounts, and payments.",
     url: "/privacy",
   },
   twitter: {
     card: "summary_large_image",
     title: "Privacy Policy · Clipki",
     description:
-      "How Clipki handles browser permissions, local clip storage, and website feedback.",
+      "How Clipki handles local video processing, browser storage, accounts, and payments.",
   },
 };
 
@@ -29,32 +29,37 @@ const PERMISSIONS = [
   {
     name: "tabCapture",
     purpose:
-      "Used as a fallback capture method to record audio and video from the active YouTube tab when direct video element capture is unavailable.",
+      "Used as a fallback method to record audio and video from the active supported tab (YouTube, Twitch, or Kick) when direct video capture is unavailable.",
   },
   {
     name: "offscreen",
     purpose:
-      "Creates a temporary offscreen document solely to host the fallback tabCapture stream when needed.",
+      "Creates a temporary background browser document to process fallback tab capture and local AI features such as subtitles.",
   },
   {
     name: "storage",
     purpose:
-      "Persists local extension preferences (such as onboarding dismissal state and user settings) in chrome.storage.local.",
+      "Saves your local extension preferences, installation identifier, and sign-in session inside your browser.",
   },
   {
     name: "activeTab",
     purpose:
-      "Allows Clipki to toggle the Studio sidebar on the currently active YouTube tab when you click the extension toolbar icon.",
+      "Allows Clipki to open the Studio sidebar on the supported tab you are currently viewing when you click the extension icon.",
+  },
+  {
+    name: "scripting",
+    purpose:
+      "Allows Clipki to open the Studio interface on a supported tab that was already open before you installed or updated the extension.",
   },
   {
     name: "downloads",
     purpose:
-      "Used solely to save your locally recorded and composed vertical clip to your browser's default Downloads folder when you export/save. Clipki never downloads entire source videos.",
+      "Saves your finished clip to your browser's Downloads folder when you export. Clipki never downloads entire source videos.",
   },
   {
-    name: "https://www.youtube.com/*",
+    name: "youtube.com, twitch.tv, kick.com",
     purpose:
-      "Content script access to inject the Clipki Studio sidebar and crop-region overlay only on YouTube pages.",
+      "Allows Clipki to display the Studio sidebar and crop-region overlay on supported video pages.",
   },
 ] as const;
 
@@ -66,124 +71,173 @@ export default function PrivacyPage() {
         <article className="mx-auto max-w-[760px] px-4 sm:px-6">
           <header className="border-b border-line pb-8">
             <span className="font-mono text-xs uppercase tracking-[0.14em] text-lime">
-              Legal &amp; Permissions
+              Legal &amp; Privacy
             </span>
             <h1 className="mt-3 font-[family-name:var(--font-display)] text-3xl sm:text-5xl font-extrabold tracking-[-0.03em] text-white">
               Privacy Policy
             </h1>
             <p className="mt-3 font-mono text-xs text-muted">
-              Last updated: December 9, 2026
+              Last updated: December 29, 2026
             </p>
           </header>
 
           <div className="mt-10 space-y-10 text-[15px] sm:text-base leading-relaxed text-muted">
             <section className="space-y-3">
               <h2 className="text-xl font-bold tracking-[-0.015em] text-white">
-                1. Local-first extension processing
+                1. Local video processing
               </h2>
               <p>
-                Clipki processes video recording, region cropping, vertical
-                composition, captioning, and exporting locally inside your
-                browser. The Chrome extension does not upload your video clips,
-                audio, or YouTube browsing history to any external server, and
-                does not include third-party analytics inside the extension.
+                Clipki records, crops, frames, captions, and exports your video
+                clips locally inside your browser. Your video clips, audio, and
+                video browsing history are not uploaded to Clipki servers, and
+                the extension does not include third-party advertising or
+                analytics trackers.
               </p>
             </section>
 
             <section className="space-y-3">
               <h2 className="text-xl font-bold tracking-[-0.015em] text-white">
-                2. What is stored and where it lives
+                2. What is stored in your browser
               </h2>
-              <p>Clipki stores data locally in two places in your browser:</p>
+              <p>Clipki stores data locally in your browser in two ways:</p>
               <ul className="list-disc space-y-2 pl-5">
                 <li>
-                  <strong className="text-white">Extension storage:</strong>{" "}
-                  Onboarding state and extension settings (
-                  <code className="font-mono text-sm text-white">
-                    clipki_onboarded
-                  </code>{" "}
-                  and{" "}
-                  <code className="font-mono text-sm text-white">
-                    clipki_settings
-                  </code>
-                  ) are stored in{" "}
+                  <strong className="text-white">
+                    Extension preferences &amp; session data:
+                  </strong>{" "}
+                  Your onboarding status, settings, installation identifier, and
+                  account session token are stored in Chrome&apos;s local
+                  extension storage (
                   <code className="font-mono text-sm text-white">
                     chrome.storage.local
                   </code>
-                  , and mirror preferences may be written to{" "}
-                  <code className="font-mono text-sm text-white">
-                    localStorage
-                  </code>{" "}
-                  on the{" "}
-                  <code className="font-mono text-sm text-white">
-                    youtube.com
-                  </code>{" "}
-                  origin.
+                  ).
                 </li>
                 <li>
                   <strong className="text-white">
-                    Saved clips in IndexedDB (youtube.com origin):
+                    Saved clips in your Library:
                   </strong>{" "}
-                  Clips saved to your Clipki Library—including recorded/composed
-                  video blobs, preview blobs, thumbnails, and clip metadata—are
-                  stored locally in your browser&apos;s{" "}
+                  Clips you save to your Library—including video files,
+                  thumbnails, and clip titles—are stored locally in your
+                  browser&apos;s site storage (
                   <code className="font-mono text-sm text-white">
                     IndexedDB (ClipkiDB)
-                  </code>{" "}
-                  under the{" "}
-                  <code className="font-mono text-sm text-white">
-                    https://www.youtube.com
-                  </code>{" "}
-                  site origin (up to 10 saved clips; older clips are pruned when
-                  new clips exceed that limit).
+                  </code>
+                  ) under the supported website you clipped from (up to 10 saved
+                  clips on Free, or 50 on Pro).
                 </li>
               </ul>
             </section>
 
             <section className="space-y-3">
               <h2 className="text-xl font-bold tracking-[-0.015em] text-white">
-                3. Deleting stored clips &amp; site-data behavior
+                3. Installation identifier for Free export limits
               </h2>
               <p>
-                You can delete individual clips directly inside Clipki&apos;s
-                Library view. You can also remove all saved clips by clearing
-                browser site data and storage for{" "}
-                <code className="font-mono text-sm text-white">
-                  youtube.com
-                </code>{" "}
-                in Chrome&apos;s privacy settings.
+                Even if you use Clipki without creating an account, the
+                extension generates a unique installation identifier (prefixed{" "}
+                <code className="font-mono text-sm text-white">ckanon_</code>)
+                and registers it with our backend service (hosted on Cloudflare
+                Workers and D1). This identifier is used to count your monthly
+                Free exports (up to 6 exports per UTC month) and prevent
+                duplicate or automated quota bypasses.
               </p>
               <p>
-                <strong className="text-white">Important:</strong> Because{" "}
-                <code className="font-mono text-sm text-white">ClipkiDB</code>{" "}
-                is associated with the{" "}
+                We store a hashed version of this token, the extension build ID,
+                creation/last-seen timestamps, and your monthly export count. If
+                you later sign in to a Clipki account, your account uses its own
+                user and device session records; the backend does not merge your
+                prior{" "}
+                <code className="font-mono text-sm text-white">ckanon_</code>{" "}
+                records into your user profile, though the local token remains
+                in your browser&apos;s extension storage until extension data is
+                cleared or uninstalled.
+              </p>
+            </section>
+
+            <section className="space-y-3">
+              <h2 className="text-xl font-bold tracking-[-0.015em] text-white">
+                4. Accounts, device binding, and payments
+              </h2>
+              <p>
+                When you sign in, connect your extension, or purchase Clipki Pro,
+                the following service providers process account and payment
+                information:
+              </p>
+              <ul className="list-disc space-y-2 pl-5">
+                <li>
+                  <strong className="text-white">
+                    Firebase Authentication (Google):
+                  </strong>{" "}
+                  Handles sign-in (Google or email/password) and issues
+                  authentication tokens containing your user ID and email
+                  address.
+                </li>
+                <li>
+                  <strong className="text-white">
+                    Cloudflare Workers and D1:
+                  </strong>{" "}
+                  Runs Clipki&apos;s API and stores your user ID, email address,
+                  plan status, monthly export counts, extension session tokens,
+                  single-device Pro registration details (device ID and browser
+                  platform label such as &ldquo;Chrome on Windows&rdquo;), and
+                  payment/webhook reference records.
+                </li>
+                <li>
+                  <strong className="text-white">Razorpay:</strong> Processes
+                  Clipki Pro payments. Clipki does not receive or store your
+                  full card number or CVV; Razorpay provides payment, order,
+                  subscription, refund, and dispute identifiers so we can verify
+                  and maintain your Pro status.
+                </li>
+              </ul>
+            </section>
+
+            <section className="space-y-3">
+              <h2 className="text-xl font-bold tracking-[-0.015em] text-white">
+                5. Deleting your clips, data retention, and privacy requests
+              </h2>
+              <p>
+                <strong className="text-white">Local clips:</strong> You can
+                delete individual clips inside Clipki&apos;s Library view, or
+                remove all saved clips by clearing Chrome site data for{" "}
                 <code className="font-mono text-sm text-white">
                   youtube.com
-                </code>{" "}
-                origin rather than extension-only storage, uninstalling the
-                Clipki extension removes{" "}
-                <code className="font-mono text-sm text-white">
-                  chrome.storage.local
-                </code>{" "}
-                data but does not automatically delete clips already stored in{" "}
-                <code className="font-mono text-sm text-white">
-                  youtube.com
-                </code>{" "}
-                IndexedDB or{" "}
-                <code className="font-mono text-sm text-white">
-                  localStorage
                 </code>
-                . Clearing site data for{" "}
+                ,{" "}
                 <code className="font-mono text-sm text-white">
-                  youtube.com
-                </code>{" "}
-                will permanently delete those locally saved clips.
+                  twitch.tv
+                </code>
+                , or{" "}
+                <code className="font-mono text-sm text-white">
+                  kick.com
+                </code>
+                . Uninstalling the extension removes extension storage, but does
+                not automatically clear clips stored under those website origins.
+              </p>
+              <p>
+                <strong className="text-white">
+                  Account &amp; backend records:
+                </strong>{" "}
+                Account, entitlement, usage, and payment reference records are
+                kept in our database while your account or entitlement is active
+                and as needed for security, fraud prevention, or legal and
+                accounting obligations. Self-service account deletion is not yet
+                automated in the dashboard; you can request access, correction,
+                or deletion of your account data by emailing{" "}
+                <a
+                  href={`mailto:${SUPPORT_EMAIL}`}
+                  className="font-mono text-sm text-white hover:text-lime transition-colors ck-link-underline"
+                >
+                  {SUPPORT_EMAIL}
+                </a>
+                .
               </p>
             </section>
 
             <section className="space-y-4">
               <h2 className="text-xl font-bold tracking-[-0.015em] text-white">
-                4. Chrome extension permissions
+                6. Chrome extension permissions
               </h2>
               <p>
                 Clipki requests only the permissions required to capture and
@@ -206,30 +260,29 @@ export default function PrivacyPage() {
 
             <section className="space-y-3">
               <h2 className="text-xl font-bold tracking-[-0.015em] text-white">
-                5. Website feedback form &amp; third-party services
+                7. Website feedback form &amp; hosting
               </h2>
               <p>
                 When you submit feedback on the Clipki website (on the homepage
                 or the Contact page), the category, message, and any optional
                 name or email address you choose to provide are sent to{" "}
-                <strong className="text-white">Formspree</strong>, our
-                third-party form delivery provider, so we can review your
-                feedback and reply if you included contact details. Do not
-                submit sensitive personal or confidential information in the
+                <strong className="text-white">Formspree</strong> so we can
+                review your feedback and reply if you included contact details.
+                Do not submit sensitive personal or payment information in the
                 feedback form.
               </p>
               <p>
                 This website is hosted on{" "}
-                <strong className="text-white">Vercel</strong>, which may
-                process standard HTTP request metadata (such as IP address, user
-                agent, and request timestamps) in operational server logs for
-                reliability and security.
+                <strong className="text-white">Cloudflare Pages / Vercel</strong>
+                , which may process standard HTTP request metadata (such as IP
+                address, user agent, and request timestamps) in operational
+                server logs for reliability and security.
               </p>
             </section>
 
             <section className="space-y-3">
               <h2 className="text-xl font-bold tracking-[-0.015em] text-white">
-                6. Contact
+                8. Contact
               </h2>
               <p>
                 For questions about this privacy policy or your data, contact{" "}

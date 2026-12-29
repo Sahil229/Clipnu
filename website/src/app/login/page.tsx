@@ -54,10 +54,12 @@ export default function LoginPage() {
   const [submitting, setSubmitting] = React.useState(false);
   const [error, setError] = React.useState<string | null>(null);
   const [notice, setNotice] = React.useState<string | null>(null);
-  const [selectedPlan] = React.useState<"monthly" | "lifetime" | null>(() => {
+  const [selectedPlan] = React.useState<"monthly" | "yearly" | "lifetime" | null>(() => {
     if (typeof window === "undefined") return null;
     const plan = new URLSearchParams(window.location.search).get("plan");
-    return plan === "monthly" || plan === "lifetime" ? plan : null;
+    return plan === "monthly" || plan === "yearly" || plan === "lifetime"
+      ? plan
+      : null;
   });
 
   const postAuthDestination = selectedPlan
@@ -143,8 +145,8 @@ export default function LoginPage() {
                 : "Reset your password"}
           </h1>
           <p className="mt-2 text-sm text-muted">
-            Optional for Free users — you can continue using Clipki on YouTube
-            without signing in.
+            Optional for Free users — you can clip on YouTube without signing
+            in. Sign in to connect Clipki Pro.
           </p>
 
           {!configured && (

@@ -40,13 +40,16 @@ export const metadata: Metadata = {
     template: "%s · Clipki",
   },
   description:
-    "Clipki is a Chrome extension for capturing YouTube video moments in real time, combining regions into a vertical composition, and exporting clips locally.",
+    "Clipki is a Chrome extension for real-time video clipping on YouTube, Twitch, and Kick. Capture moments as you watch, frame layouts, add subtitles, and export locally.",
   keywords: [
     "Clipki",
     "Chrome extension",
+    "short-form video",
     "vertical video",
-    "9:16 split screen",
+    "split screen",
     "YouTube clips",
+    "Twitch clips",
+    "Kick clips",
     "local video clipper",
   ],
   openGraph: {
@@ -56,13 +59,13 @@ export const metadata: Metadata = {
     siteName: SITE_NAME,
     title: "Clipki — Catch it. Clip it. Create.",
     description:
-      "Capture video moments in real time, combine regions in a vertical composition, and export clips locally in your browser.",
+      "Capture moments in real time as you watch YouTube, Twitch, and Kick. Frame layouts, add subtitles, and export short-form clips locally in your browser.",
   },
   twitter: {
     card: "summary_large_image",
     title: "Clipki — Catch it. Clip it. Create.",
     description:
-      "Capture video moments in real time, combine regions in a vertical composition, and export clips locally in your browser.",
+      "Capture moments in real time as you watch YouTube, Twitch, and Kick. Frame layouts, add subtitles, and export short-form clips locally in your browser.",
   },
   robots: {
     index: true,
