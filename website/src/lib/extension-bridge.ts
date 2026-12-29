@@ -35,7 +35,8 @@ function getChromeRuntime(): ChromeRuntimeLike | null {
 
 function sendRawMessage(
   extensionId: string,
-  message: unknown
+  message: unknown,
+  timeoutMs = 1500
 ): Promise<Record<string, unknown> | null> {
   return new Promise((resolve) => {
     const runtime = getChromeRuntime();
@@ -49,7 +50,7 @@ function sendRawMessage(
         settled = true;
         resolve(null);
       }
-    }, 1500);
+    }, timeoutMs);
 
     try {
       runtime.sendMessage(extensionId, message, (response) => {
@@ -91,6 +92,33 @@ export async function pingClipkiExtension(): Promise<{
   return { installed: false };
 }
 
+export async function getClipkiExtensionStatus(): Promise<{
+  installed: boolean;
+  connected: boolean;
+  email: string | null;
+  plan: "free" | "pro";
+}> {
+  const extensionId = getTargetExtensionId();
+  if (!extensionId) {
+    return { installed: false, connected: false, email: null, plan: "free" };
+  }
+
+  const res = await sendRawMessage(
+    extensionId,
+    { type: "CLIPKI_BRIDGE_STATUS" },
+    3000
+  );
+  if (res?.ok === true && res?.app === "clipki") {
+    return {
+      installed: true,
+      connected: res.connected === true,
+      email: typeof res.email === "string" ? res.email : null,
+      plan: res.plan === "pro" ? "pro" : "free",
+    };
+  }
+  return { installed: false, connected: false, email: null, plan: "free" };
+}
+
 export async function connectClipkiExtension(
   code: string,
   apiBaseUrl: string
@@ -105,11 +133,15 @@ export async function connectClipkiExtension(
     return { delivered: false };
   }
 
-  const res = await sendRawMessage(extensionId, {
-    type: "CLIPKI_BRIDGE_CONNECT",
-    code,
-    apiBaseUrl,
-  });
+  const res = await sendRawMessage(
+    extensionId,
+    {
+      type: "CLIPKI_BRIDGE_CONNECT",
+      code,
+      apiBaseUrl,
+    },
+    10000
+  );
   if (!res) {
     return { delivered: false };
   }
@@ -127,8 +159,12 @@ export async function disconnectClipkiExtension(): Promise<boolean> {
   const ping = await pingClipkiExtension();
   if (!ping.installed) return false;
 
-  const res = await sendRawMessage(extensionId, {
-    type: "CLIPKI_BRIDGE_DISCONNECT",
-  });
+  const res = await sendRawMessage(
+    extensionId,
+    {
+      type: "CLIPKI_BRIDGE_DISCONNECT",
+    },
+    5000
+  );
   return res?.ok === true;
 }
