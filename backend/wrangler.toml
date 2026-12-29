@@ -9,6 +9,8 @@ ALLOWED_ORIGINS = "https://clipki-staging.pages.dev,http://localhost:3000"
 ALLOWED_EXTENSION_IDS = "affpapeicncdlkdefgfpkhleibepnkje,ielbmjdbkeomicipociemlbhkjnaongj"
 RAZORPAY_MONTHLY_PLAN_ID = ""
 RAZORPAY_MONTHLY_TOTAL_COUNT = "1200"
+RAZORPAY_YEARLY_PLAN_ID = ""
+RAZORPAY_YEARLY_TOTAL_COUNT = "100"
 
 [[d1_databases]]
 binding = "DB"

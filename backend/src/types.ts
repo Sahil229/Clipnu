@@ -1,5 +1,7 @@
 export type PlanType = 'free' | 'pro';
-export type LicenceType = 'none' | 'monthly' | 'lifetime';
+export type SubscriptionPlanType = 'monthly' | 'yearly';
+export type CheckoutPlanType = 'monthly' | 'yearly' | 'lifetime';
+export type LicenceType = 'none' | 'monthly' | 'yearly' | 'lifetime';
 export type EntitlementStatus = 'active' | 'paused' | 'past_due' | 'cancelled' | 'expired';
 
 export interface Env {
@@ -13,12 +15,15 @@ export interface Env {
   RAZORPAY_WEBHOOK_SECRET?: string;
   RAZORPAY_MONTHLY_PLAN_ID?: string;
   RAZORPAY_MONTHLY_TOTAL_COUNT?: string;
+  RAZORPAY_YEARLY_PLAN_ID?: string;
+  RAZORPAY_YEARLY_TOTAL_COUNT?: string;
 }
 
 export interface VerifiedFirebaseUser {
   uid: string;
   email: string | null;
   emailVerified: boolean;
+  authTime?: number;
 }
 
 export interface UserRow {
@@ -46,11 +51,12 @@ export interface EntitlementRow {
 export interface CheckoutSessionRow {
   id: string;
   user_id: string;
-  plan_type: 'monthly' | 'lifetime';
+  plan_type: CheckoutPlanType;
   provider_reference: string;
   expected_amount: number;
   expected_currency: string;
   status: 'created' | 'completed' | 'failed';
+  expires_at?: string | null;
   created_at: string;
 }
 
@@ -64,9 +70,34 @@ export interface PaymentRow {
   refunded_amount?: number;
   currency: string;
   status: string;
-  plan_type: 'monthly' | 'lifetime' | null;
+  plan_type: CheckoutPlanType | null;
   event_reference: string | null;
   created_at: string;
+}
+
+export interface PricingConfigRow {
+  key: string;
+  value: string;
+  updated_at: string;
+}
+
+export interface PublicPricingResponse {
+  currency: 'USD';
+  lifetime: {
+    amountCents: number;
+    standardAmountCents: number;
+    introActive: boolean;
+  };
+  monthly: {
+    amountCents: number;
+    referenceAmountCents: number;
+    available: boolean;
+  };
+  yearly: {
+    amountCents: number;
+    referenceAmountCents: number;
+    available: boolean;
+  };
 }
 
 export interface ExtensionAuthCodeRow {
@@ -82,10 +113,23 @@ export interface ExtensionSessionRow {
   user_id: string;
   token_hash: string;
   extension_id: string | null;
+  device_id?: string | null;
+  device_label?: string | null;
   expires_at: string;
   revoked_at: string | null;
   last_used_at: string | null;
   created_at: string;
+}
+
+export interface ProDeviceBindingRow {
+  user_id: string;
+  device_id: string;
+  device_label: string | null;
+  active_session_id: string;
+  transfer_count: number;
+  last_transferred_at: string | null;
+  created_at: string;
+  updated_at: string;
 }
 
 export interface AnonymousInstallationRow {

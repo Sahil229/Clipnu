@@ -5,18 +5,27 @@ import {
 } from './entitlements.js';
 import {
   AuthoritativeEntitlement,
+  CheckoutPlanType,
   CheckoutSessionRow,
   EntitlementRow,
   Env,
   PaymentRow,
+  PublicPricingResponse,
+  SubscriptionPlanType,
   VerifiedFirebaseUser,
 } from './types.js';
 
 const RAZORPAY_API_BASE = 'https://api.razorpay.com/v1';
-export const LIFETIME_AMOUNT_CENTS = 4900;
-export const MONTHLY_AMOUNT_CENTS = 1000;
+export const LIFETIME_INTRO_AMOUNT_CENTS = 6500;
+export const LIFETIME_STANDARD_AMOUNT_CENTS = 9000;
+export const MONTHLY_AMOUNT_CENTS = 800;
+export const MONTHLY_REFERENCE_AMOUNT_CENTS = 1000;
+export const YEARLY_AMOUNT_CENTS = 4900;
+export const YEARLY_REFERENCE_AMOUNT_CENTS = 6000;
 export const EXPECTED_CURRENCY = 'USD';
+export const CHECKOUT_SESSION_TTL_MS = 30 * 60_000; // 30 minutes
 const DEFAULT_MONTHLY_TOTAL_COUNT = 1200;
+const DEFAULT_YEARLY_TOTAL_COUNT = 100;
 
 export class PaymentError extends Error {
   public readonly code: string;
@@ -42,18 +51,103 @@ function requireRazorpayAuth(env: Env): { keyId: string; keySecret: string } {
   return { keyId: env.RAZORPAY_KEY_ID, keySecret: env.RAZORPAY_KEY_SECRET };
 }
 
-function getMonthlyTotalCount(env: Env): number {
-  const raw = env.RAZORPAY_MONTHLY_TOTAL_COUNT?.trim();
-  if (!raw) return DEFAULT_MONTHLY_TOTAL_COUNT;
+function getSubscriptionTotalCount(env: Env, planType: SubscriptionPlanType): number {
+  const raw =
+    planType === 'yearly'
+      ? env.RAZORPAY_YEARLY_TOTAL_COUNT?.trim()
+      : env.RAZORPAY_MONTHLY_TOTAL_COUNT?.trim();
+  const fallback =
+    planType === 'yearly' ? DEFAULT_YEARLY_TOTAL_COUNT : DEFAULT_MONTHLY_TOTAL_COUNT;
+  if (!raw) return fallback;
   const parsed = Number(raw);
-  if (!Number.isInteger(parsed) || parsed < 1 || parsed > 1200) {
+  const max = planType === 'yearly' ? 100 : 1200;
+  if (!Number.isInteger(parsed) || parsed < 1 || parsed > max) {
     throw new PaymentError(
       'INVALID_TOTAL_COUNT',
-      'RAZORPAY_MONTHLY_TOTAL_COUNT must be an integer between 1 and 1200',
+      `RAZORPAY_${planType.toUpperCase()}_TOTAL_COUNT must be an integer between 1 and ${max}`,
       500
     );
   }
   return parsed;
+}
+
+function getSubscriptionPlanConfig(
+  env: Env,
+  planType: SubscriptionPlanType
+): {
+  planId: string;
+  expectedAmountCents: number;
+  expectedPeriod: 'monthly' | 'yearly';
+  totalCount: number;
+} {
+  const planId =
+    planType === 'yearly'
+      ? env.RAZORPAY_YEARLY_PLAN_ID?.trim()
+      : env.RAZORPAY_MONTHLY_PLAN_ID?.trim();
+  if (!planId) {
+    throw new PaymentError(
+      'PLAN_NOT_CONFIGURED',
+      `Razorpay ${planType} plan ID is not configured`,
+      503
+    );
+  }
+  return {
+    planId,
+    expectedAmountCents: planType === 'yearly' ? YEARLY_AMOUNT_CENTS : MONTHLY_AMOUNT_CENTS,
+    expectedPeriod: planType,
+    totalCount: getSubscriptionTotalCount(env, planType),
+  };
+}
+
+function getIntervalFallbackExpiryIso(planType: SubscriptionPlanType, nowMs = Date.now()): string {
+  const days = planType === 'yearly' ? 366 : 31;
+  return new Date(nowMs + days * 86400_000).toISOString();
+}
+
+export async function getLifetimeOfferState(
+  db: D1Database
+): Promise<{ introActive: boolean; amountCents: number }> {
+  try {
+    const row = await db
+      .prepare("SELECT value FROM pricing_config WHERE key = 'lifetime_intro_active'")
+      .first<{ value: string }>();
+    const introActive = !row || row.value.trim().toLowerCase() !== 'false';
+    return {
+      introActive,
+      amountCents: introActive ? LIFETIME_INTRO_AMOUNT_CENTS : LIFETIME_STANDARD_AMOUNT_CENTS,
+    };
+  } catch {
+    // Fallback if pricing_config table is not yet present in an older test fixture
+    return {
+      introActive: true,
+      amountCents: LIFETIME_INTRO_AMOUNT_CENTS,
+    };
+  }
+}
+
+export async function getPublicPricing(
+  db: D1Database,
+  env: Env
+): Promise<PublicPricingResponse> {
+  const lifetime = await getLifetimeOfferState(db);
+  return {
+    currency: EXPECTED_CURRENCY,
+    lifetime: {
+      amountCents: lifetime.amountCents,
+      standardAmountCents: LIFETIME_STANDARD_AMOUNT_CENTS,
+      introActive: lifetime.introActive,
+    },
+    monthly: {
+      amountCents: MONTHLY_AMOUNT_CENTS,
+      referenceAmountCents: MONTHLY_REFERENCE_AMOUNT_CENTS,
+      available: Boolean(env.RAZORPAY_MONTHLY_PLAN_ID?.trim()),
+    },
+    yearly: {
+      amountCents: YEARLY_AMOUNT_CENTS,
+      referenceAmountCents: YEARLY_REFERENCE_AMOUNT_CENTS,
+      available: Boolean(env.RAZORPAY_YEARLY_PLAN_ID?.trim()),
+    },
+  };
 }
 
 function toHex(buffer: ArrayBuffer): string {
@@ -155,11 +249,37 @@ async function razorpayRequest<T>(
   return data;
 }
 
+async function cancelRazorpaySubscriptionSafely(
+  env: Env,
+  subscriptionId: string,
+  fetchFn: FetchLike = fetch
+): Promise<void> {
+  if (!env.RAZORPAY_KEY_ID || !env.RAZORPAY_KEY_SECRET) {
+    return;
+  }
+  try {
+    await razorpayRequest(
+      env,
+      `/subscriptions/${encodeURIComponent(subscriptionId)}/cancel`,
+      {
+        method: 'POST',
+        body: { cancel_at_cycle_end: 0 },
+      },
+      fetchFn
+    );
+  } catch (err) {
+    // Lifetime activation must not fail if prior subscription cancellation fails;
+    // log for manual/reconciliation follow-up.
+    console.warn(`Failed to auto-cancel prior subscription ${subscriptionId} after Lifetime upgrade:`, err);
+  }
+}
+
 export async function createLifetimeOrderCheckout(
   db: D1Database,
   env: Env,
   verifiedUser: VerifiedFirebaseUser,
-  fetchFn: FetchLike = fetch
+  fetchFn: FetchLike = fetch,
+  nowMs = Date.now()
 ): Promise<{
   orderId: string;
   amount: number;
@@ -169,20 +289,21 @@ export async function createLifetimeOrderCheckout(
   const { keyId } = requireRazorpayAuth(env);
   const user = await findOrCreateUser(db, verifiedUser);
   const currentRow = await ensureDefaultFreeEntitlement(db, user.id);
-  const currentAuth = buildAuthoritativeEntitlement(user, currentRow);
+  const currentAuth = buildAuthoritativeEntitlement(user, currentRow, nowMs);
 
   if (currentAuth.plan === 'pro' && currentAuth.licenceType === 'lifetime') {
     throw new PaymentError('ALREADY_PRO_LIFETIME', 'Account already has an active Pro Lifetime licence', 409);
   }
 
-  const receipt = `ck_lt_${Date.now().toString(36)}_${crypto.randomUUID().slice(0, 8)}`;
+  const offer = await getLifetimeOfferState(db);
+  const receipt = `ck_lt_${nowMs.toString(36)}_${crypto.randomUUID().slice(0, 8)}`;
   const order = await razorpayRequest<{ id: string; amount: number; currency: string }>(
     env,
     '/orders',
     {
       method: 'POST',
       body: {
-        amount: LIFETIME_AMOUNT_CENTS,
+        amount: offer.amountCents,
         currency: EXPECTED_CURRENCY,
         receipt,
         notes: {
@@ -194,28 +315,135 @@ export async function createLifetimeOrderCheckout(
     fetchFn
   );
 
-  const now = new Date().toISOString();
+  const nowIso = new Date(nowMs).toISOString();
+  const expiresAtIso = new Date(nowMs + CHECKOUT_SESSION_TTL_MS).toISOString();
   await db
     .prepare(
       `INSERT INTO checkout_sessions
-       (id, user_id, plan_type, provider_reference, expected_amount, expected_currency, status, created_at)
-       VALUES (?, ?, 'lifetime', ?, ?, ?, 'created', ?)`
+       (id, user_id, plan_type, provider_reference, expected_amount, expected_currency, status, expires_at, created_at)
+       VALUES (?, ?, 'lifetime', ?, ?, ?, 'created', ?, ?)`
     )
     .bind(
       `chk_${crypto.randomUUID()}`,
       user.id,
       order.id,
-      LIFETIME_AMOUNT_CENTS,
+      offer.amountCents,
       EXPECTED_CURRENCY,
-      now
+      expiresAtIso,
+      nowIso
     )
     .run();
 
   return {
     orderId: order.id,
-    amount: LIFETIME_AMOUNT_CENTS,
+    amount: offer.amountCents,
     currency: EXPECTED_CURRENCY,
     keyId,
+  };
+}
+
+export async function createSubscriptionCheckout(
+  db: D1Database,
+  env: Env,
+  verifiedUser: VerifiedFirebaseUser,
+  planType: SubscriptionPlanType = 'monthly',
+  fetchFn: FetchLike = fetch,
+  nowMs = Date.now()
+): Promise<{
+  subscriptionId: string;
+  keyId: string;
+  planType: SubscriptionPlanType;
+  amount: number;
+  currency: string;
+}> {
+  const { keyId } = requireRazorpayAuth(env);
+  const planConfig = getSubscriptionPlanConfig(env, planType);
+
+  const user = await findOrCreateUser(db, verifiedUser);
+  const currentRow = await ensureDefaultFreeEntitlement(db, user.id);
+  const currentAuth = buildAuthoritativeEntitlement(user, currentRow, nowMs);
+
+  if (currentAuth.plan === 'pro' && currentAuth.licenceType === 'lifetime') {
+    throw new PaymentError('ALREADY_PRO_LIFETIME', 'Account already has an active Pro Lifetime licence', 409);
+  }
+  if (
+    currentAuth.plan === 'pro' &&
+    (currentAuth.licenceType === 'monthly' || currentAuth.licenceType === 'yearly') &&
+    currentAuth.status === 'active'
+  ) {
+    const code =
+      currentAuth.licenceType === 'monthly' ? 'ALREADY_PRO_MONTHLY' : 'ALREADY_PRO_SUBSCRIPTION';
+    throw new PaymentError(
+      code,
+      `Account already has an active Pro ${currentAuth.licenceType === 'monthly' ? 'Monthly' : 'Yearly'} subscription`,
+      409
+    );
+  }
+
+  // Validate Razorpay Plan currency, amount, and interval before creating subscription
+  const rzpPlan = await razorpayRequest<{
+    id: string;
+    period?: string;
+    interval?: number;
+    item?: { amount?: number; currency?: string };
+  }>(env, `/plans/${encodeURIComponent(planConfig.planId)}`, { method: 'GET' }, fetchFn);
+
+  if (
+    rzpPlan.item?.currency !== EXPECTED_CURRENCY ||
+    rzpPlan.item?.amount !== planConfig.expectedAmountCents ||
+    (rzpPlan.period && rzpPlan.period !== planConfig.expectedPeriod)
+  ) {
+    throw new PaymentError(
+      'INVALID_RAZORPAY_PLAN',
+      `Configured Razorpay ${planType} plan does not match expected ${EXPECTED_CURRENCY} ${planConfig.expectedAmountCents} cents`,
+      502
+    );
+  }
+
+  const subscription = await razorpayRequest<{ id: string }>(
+    env,
+    '/subscriptions',
+    {
+      method: 'POST',
+      body: {
+        plan_id: planConfig.planId,
+        total_count: planConfig.totalCount,
+        customer_notify: 1,
+        notes: {
+          clipki_user_id: user.id,
+          plan_type: planType,
+        },
+      },
+    },
+    fetchFn
+  );
+
+  const nowIso = new Date(nowMs).toISOString();
+  const expiresAtIso = new Date(nowMs + CHECKOUT_SESSION_TTL_MS).toISOString();
+  await db
+    .prepare(
+      `INSERT INTO checkout_sessions
+       (id, user_id, plan_type, provider_reference, expected_amount, expected_currency, status, expires_at, created_at)
+       VALUES (?, ?, ?, ?, ?, ?, 'created', ?, ?)`
+    )
+    .bind(
+      `chk_${crypto.randomUUID()}`,
+      user.id,
+      planType,
+      subscription.id,
+      planConfig.expectedAmountCents,
+      EXPECTED_CURRENCY,
+      expiresAtIso,
+      nowIso
+    )
+    .run();
+
+  return {
+    subscriptionId: subscription.id,
+    keyId,
+    planType,
+    amount: planConfig.expectedAmountCents,
+    currency: EXPECTED_CURRENCY,
   };
 }
 
@@ -223,76 +451,16 @@ export async function createMonthlySubscriptionCheckout(
   db: D1Database,
   env: Env,
   verifiedUser: VerifiedFirebaseUser,
-  fetchFn: FetchLike = fetch
+  fetchFn: FetchLike = fetch,
+  nowMs = Date.now()
 ): Promise<{
   subscriptionId: string;
   keyId: string;
+  planType: SubscriptionPlanType;
+  amount: number;
+  currency: string;
 }> {
-  const { keyId } = requireRazorpayAuth(env);
-  const planId = env.RAZORPAY_MONTHLY_PLAN_ID?.trim();
-  if (!planId) {
-    throw new PaymentError(
-      'PLAN_NOT_CONFIGURED',
-      'Razorpay monthly plan ID is not configured',
-      503
-    );
-  }
-
-  const user = await findOrCreateUser(db, verifiedUser);
-  const currentRow = await ensureDefaultFreeEntitlement(db, user.id);
-  const currentAuth = buildAuthoritativeEntitlement(user, currentRow);
-
-  if (currentAuth.plan === 'pro' && currentAuth.licenceType === 'lifetime') {
-    throw new PaymentError('ALREADY_PRO_LIFETIME', 'Account already has an active Pro Lifetime licence', 409);
-  }
-  if (
-    currentAuth.plan === 'pro' &&
-    currentAuth.licenceType === 'monthly' &&
-    currentAuth.status === 'active'
-  ) {
-    throw new PaymentError('ALREADY_PRO_MONTHLY', 'Account already has an active Pro Monthly subscription', 409);
-  }
-
-  const totalCount = getMonthlyTotalCount(env);
-  const subscription = await razorpayRequest<{ id: string }>(
-    env,
-    '/subscriptions',
-    {
-      method: 'POST',
-      body: {
-        plan_id: planId,
-        total_count: totalCount,
-        customer_notify: 1,
-        notes: {
-          clipki_user_id: user.id,
-          plan_type: 'monthly',
-        },
-      },
-    },
-    fetchFn
-  );
-
-  const now = new Date().toISOString();
-  await db
-    .prepare(
-      `INSERT INTO checkout_sessions
-       (id, user_id, plan_type, provider_reference, expected_amount, expected_currency, status, created_at)
-       VALUES (?, ?, 'monthly', ?, ?, ?, 'created', ?)`
-    )
-    .bind(
-      `chk_${crypto.randomUUID()}`,
-      user.id,
-      subscription.id,
-      MONTHLY_AMOUNT_CENTS,
-      EXPECTED_CURRENCY,
-      now
-    )
-    .run();
-
-  return {
-    subscriptionId: subscription.id,
-    keyId,
-  };
+  return createSubscriptionCheckout(db, env, verifiedUser, 'monthly', fetchFn, nowMs);
 }
 
 export async function verifyCheckoutPayment(
@@ -300,13 +468,14 @@ export async function verifyCheckoutPayment(
   env: Env,
   verifiedUser: VerifiedFirebaseUser,
   input: {
-    planType: 'lifetime' | 'monthly';
+    planType: CheckoutPlanType;
     paymentId: string;
     orderId?: string;
     subscriptionId?: string;
     signature: string;
   },
-  fetchFn: FetchLike = fetch
+  fetchFn: FetchLike = fetch,
+  nowMs = Date.now()
 ): Promise<AuthoritativeEntitlement> {
   const { keySecret } = requireRazorpayAuth(env);
   const user = await findOrCreateUser(db, verifiedUser);
@@ -319,7 +488,7 @@ export async function verifyCheckoutPayment(
 
   const session = await db
     .prepare(
-      `SELECT id, user_id, plan_type, provider_reference, expected_amount, expected_currency, status, created_at
+      `SELECT id, user_id, plan_type, provider_reference, expected_amount, expected_currency, status, expires_at, created_at
        FROM checkout_sessions WHERE provider_reference = ?`
     )
     .bind(providerRef)
@@ -351,6 +520,18 @@ export async function verifyCheckoutPayment(
     order_id?: string;
   }>(env, `/payments/${encodeURIComponent(input.paymentId)}`, { method: 'GET' }, fetchFn);
 
+  // Reject expired unpaid sessions, but never reject an already-captured payment
+  if (session.status !== 'completed' && session.expires_at) {
+    const sessionExpiryMs = Date.parse(session.expires_at);
+    if (Number.isFinite(sessionExpiryMs) && sessionExpiryMs <= nowMs && payment.status !== 'captured') {
+      throw new PaymentError(
+        'CHECKOUT_SESSION_EXPIRED',
+        'Checkout session has expired. Please start a new checkout.',
+        400
+      );
+    }
+  }
+
   if (
     payment.status !== 'captured' ||
     payment.amount !== session.expected_amount ||
@@ -371,7 +552,7 @@ export async function verifyCheckoutPayment(
     );
   }
 
-  const now = new Date().toISOString();
+  const nowIso = new Date(nowMs).toISOString();
   const currentEntitlement = await ensureDefaultFreeEntitlement(db, user.id);
   const statements: D1PreparedStatement[] = [
     db
@@ -388,7 +569,7 @@ export async function verifyCheckoutPayment(
         payment.amount,
         payment.currency,
         input.planType,
-        now
+        nowIso
       ),
     db
       .prepare(`UPDATE checkout_sessions SET status = 'completed' WHERE id = ?`)
@@ -400,7 +581,18 @@ export async function verifyCheckoutPayment(
     currentEntitlement.licence_type === 'lifetime' &&
     currentEntitlement.status === 'active';
 
+  let priorSubToCancel: string | null = null;
+
   if (input.planType === 'lifetime') {
+    if (
+      (currentEntitlement.licence_type === 'monthly' ||
+        currentEntitlement.licence_type === 'yearly') &&
+      currentEntitlement.provider_reference?.startsWith('sub_') &&
+      currentEntitlement.cancel_at_cycle_end !== 1
+    ) {
+      priorSubToCancel = currentEntitlement.provider_reference;
+    }
+
     statements.push(
       db
         .prepare(
@@ -410,57 +602,88 @@ export async function verifyCheckoutPayment(
                provider_reference = ?, cancel_at_cycle_end = 0, last_payment_id = ?, updated_at = ?
            WHERE user_id = ?`
         )
-        .bind(now, providerRef, payment.id, now, user.id)
+        .bind(nowIso, providerRef, payment.id, nowIso, user.id)
     );
   } else if (!isAlreadyActiveLifetime) {
-    const subDetails = await razorpayRequest<{ id: string; current_end?: number }>(
+    const subDetails = await razorpayRequest<{ id: string; status?: string; current_end?: number }>(
       env,
       `/subscriptions/${encodeURIComponent(providerRef)}`,
       { method: 'GET' },
       fetchFn
     );
+    if (
+      subDetails.status &&
+      ['cancelled', 'halted', 'expired'].includes(subDetails.status)
+    ) {
+      throw new PaymentError(
+        'SUBSCRIPTION_NOT_ACTIVE',
+        'Subscription is no longer active',
+        400
+      );
+    }
+
     const expiresAt = subDetails.current_end
       ? new Date(subDetails.current_end * 1000).toISOString()
-      : new Date(Date.now() + 31 * 86400_000).toISOString();
+      : getIntervalFallbackExpiryIso(input.planType, nowMs);
 
     statements.push(
       db
         .prepare(
           `UPDATE entitlements
-           SET plan = 'pro', licence_type = 'monthly', status = 'active',
-               starts_at = CASE WHEN licence_type = 'monthly' AND provider_reference = ? THEN starts_at ELSE ? END,
+           SET plan = 'pro', licence_type = ?, status = 'active',
+               starts_at = CASE WHEN licence_type = ? AND provider_reference = ? THEN starts_at ELSE ? END,
                expires_at = ?, provider = 'razorpay',
                provider_reference = ?, cancel_at_cycle_end = 0, last_payment_id = ?, updated_at = ?
            WHERE user_id = ?`
         )
-        .bind(providerRef, now, expiresAt, providerRef, payment.id, now, user.id)
+        .bind(
+          input.planType,
+          input.planType,
+          providerRef,
+          nowIso,
+          expiresAt,
+          providerRef,
+          payment.id,
+          nowIso,
+          user.id
+        )
     );
   }
 
   await db.batch(statements);
+
+  if (priorSubToCancel) {
+    await cancelRazorpaySubscriptionSafely(env, priorSubToCancel, fetchFn);
+  }
+
   const updated = await ensureDefaultFreeEntitlement(db, user.id);
-  return buildAuthoritativeEntitlement(user, updated);
+  return buildAuthoritativeEntitlement(user, updated, nowMs);
 }
 
 export async function cancelUserSubscription(
   db: D1Database,
   env: Env,
   verifiedUser: VerifiedFirebaseUser,
-  fetchFn: FetchLike = fetch
+  fetchFn: FetchLike = fetch,
+  nowMs = Date.now()
 ): Promise<AuthoritativeEntitlement> {
   const user = await findOrCreateUser(db, verifiedUser);
   const row = await ensureDefaultFreeEntitlement(db, user.id);
 
-  if (row.licence_type !== 'monthly' || row.plan !== 'pro' || !row.provider_reference) {
+  if (
+    (row.licence_type !== 'monthly' && row.licence_type !== 'yearly') ||
+    row.plan !== 'pro' ||
+    !row.provider_reference
+  ) {
     throw new PaymentError(
       'NO_ACTIVE_SUBSCRIPTION',
-      'No active monthly subscription found to cancel',
+      'No active subscription found to cancel',
       400
     );
   }
 
   if (row.cancel_at_cycle_end === 1 || row.status === 'cancelled') {
-    return buildAuthoritativeEntitlement(user, row);
+    return buildAuthoritativeEntitlement(user, row, nowMs);
   }
 
   await razorpayRequest(
@@ -473,18 +696,18 @@ export async function cancelUserSubscription(
     fetchFn
   );
 
-  const now = new Date().toISOString();
+  const nowIso = new Date(nowMs).toISOString();
   await db
     .prepare(
       `UPDATE entitlements
        SET status = 'cancelled', cancel_at_cycle_end = 1, updated_at = ?
-       WHERE user_id = ? AND licence_type = 'monthly'`
+       WHERE user_id = ? AND licence_type IN ('monthly', 'yearly')`
     )
-    .bind(now, user.id)
+    .bind(nowIso, user.id)
     .run();
 
   const updated = await ensureDefaultFreeEntitlement(db, user.id);
-  return buildAuthoritativeEntitlement(user, updated);
+  return buildAuthoritativeEntitlement(user, updated, nowMs);
 }
 
 interface WebhookPayload {
@@ -529,7 +752,9 @@ export async function processRazorpayWebhook(
   env: Env,
   rawBody: string,
   signatureHeader: string | null,
-  eventIdHeader: string | null
+  eventIdHeader: string | null,
+  fetchFn: FetchLike = fetch,
+  nowMs = Date.now()
 ): Promise<{ duplicate: boolean; eventType: string }> {
   const webhookSecret = env.RAZORPAY_WEBHOOK_SECRET?.trim();
   if (!webhookSecret) {
@@ -557,7 +782,7 @@ export async function processRazorpayWebhook(
 
   const eventType = body.event || 'unknown';
   const eventId = eventIdHeader?.trim() || `sha256_${await sha256Hex(rawBody)}`;
-  const now = new Date().toISOString();
+  const now = new Date(nowMs).toISOString();
 
   const existingEvent = await db
     .prepare('SELECT event_id FROM webhook_events WHERE event_id = ?')
@@ -579,6 +804,8 @@ export async function processRazorpayWebhook(
       .bind(eventId, eventType, now),
   ];
 
+  let priorSubToCancel: string | null = null;
+
   if (eventType === 'payment.captured' && paymentEntity?.id && paymentEntity.order_id) {
     const session = await db
       .prepare(
@@ -594,6 +821,22 @@ export async function processRazorpayWebhook(
       paymentEntity.amount === session.expected_amount &&
       paymentEntity.currency === session.expected_currency
     ) {
+      const currentEnt = await db
+        .prepare(
+          'SELECT licence_type, provider_reference, cancel_at_cycle_end FROM entitlements WHERE user_id = ?'
+        )
+        .bind(session.user_id)
+        .first<Pick<EntitlementRow, 'licence_type' | 'provider_reference' | 'cancel_at_cycle_end'>>();
+
+      if (
+        currentEnt &&
+        (currentEnt.licence_type === 'monthly' || currentEnt.licence_type === 'yearly') &&
+        currentEnt.provider_reference?.startsWith('sub_') &&
+        currentEnt.cancel_at_cycle_end !== 1
+      ) {
+        priorSubToCancel = currentEnt.provider_reference;
+      }
+
       statements.push(
         db
           .prepare(
@@ -637,11 +880,37 @@ export async function processRazorpayWebhook(
       .bind(subEntity.id)
       .first<CheckoutSessionRow>();
 
-    if (session && session.plan_type === 'monthly') {
+    let resolvedUserId: string | null = null;
+    let resolvedPlanType: SubscriptionPlanType | null = null;
+    let expectedAmount = 0;
+    let expectedCurrency = EXPECTED_CURRENCY;
+
+    if (session && (session.plan_type === 'monthly' || session.plan_type === 'yearly')) {
+      resolvedUserId = session.user_id;
+      resolvedPlanType = session.plan_type;
+      expectedAmount = session.expected_amount;
+      expectedCurrency = session.expected_currency;
+    } else {
+      // Fallback lookup through entitlements if checkout_sessions row is unavailable
+      const fallbackEnt = await db
+        .prepare(
+          `SELECT user_id, licence_type FROM entitlements
+           WHERE provider_reference = ? AND licence_type IN ('monthly', 'yearly')`
+        )
+        .bind(subEntity.id)
+        .first<{ user_id: string; licence_type: SubscriptionPlanType }>();
+      if (fallbackEnt) {
+        resolvedUserId = fallbackEnt.user_id;
+        resolvedPlanType = fallbackEnt.licence_type;
+        expectedAmount =
+          resolvedPlanType === 'yearly' ? YEARLY_AMOUNT_CENTS : MONTHLY_AMOUNT_CENTS;
+      }
+    }
+
+    if (resolvedUserId && resolvedPlanType) {
       const amountValid =
         !paymentEntity ||
-        (paymentEntity.amount === session.expected_amount &&
-          paymentEntity.currency === session.expected_currency);
+        (paymentEntity.amount === expectedAmount && paymentEntity.currency === expectedCurrency);
 
       if (amountValid) {
         if (paymentEntity?.id) {
@@ -650,15 +919,16 @@ export async function processRazorpayWebhook(
               .prepare(
                 `INSERT OR IGNORE INTO payments
                  (id, user_id, provider, provider_payment_id, provider_order_or_subscription_id, amount, currency, status, plan_type, event_reference, created_at)
-                 VALUES (?, ?, 'razorpay', ?, ?, ?, ?, 'captured', 'monthly', ?, ?)`
+                 VALUES (?, ?, 'razorpay', ?, ?, ?, ?, 'captured', ?, ?, ?)`
               )
               .bind(
                 `pay_${crypto.randomUUID()}`,
-                session.user_id,
+                resolvedUserId,
                 paymentEntity.id,
                 subEntity.id,
-                paymentEntity.amount ?? session.expected_amount,
-                paymentEntity.currency ?? session.expected_currency,
+                paymentEntity.amount ?? expectedAmount,
+                paymentEntity.currency ?? expectedCurrency,
+                resolvedPlanType,
                 eventId,
                 now
               )
@@ -669,7 +939,7 @@ export async function processRazorpayWebhook(
           .prepare(
             'SELECT licence_type, status, provider_reference, starts_at, expires_at FROM entitlements WHERE user_id = ?'
           )
-          .bind(session.user_id)
+          .bind(resolvedUserId)
           .first<
             Pick<
               EntitlementRow,
@@ -680,19 +950,21 @@ export async function processRazorpayWebhook(
         const isLifetime =
           currentEnt?.licence_type === 'lifetime' && currentEnt?.status === 'active';
 
-        statements.push(
-          db
-            .prepare(`UPDATE checkout_sessions SET status = 'completed' WHERE id = ?`)
-            .bind(session.id)
-        );
+        if (session) {
+          statements.push(
+            db
+              .prepare(`UPDATE checkout_sessions SET status = 'completed' WHERE id = ?`)
+              .bind(session.id)
+          );
+        }
 
         if (!isLifetime) {
           const newExpiresAt =
             unixToIso(subEntity.current_end) ??
-            new Date(Date.now() + 31 * 86400_000).toISOString();
+            getIntervalFallbackExpiryIso(resolvedPlanType, nowMs);
 
           const sameSub =
-            currentEnt?.licence_type === 'monthly' &&
+            currentEnt?.licence_type === resolvedPlanType &&
             currentEnt?.provider_reference === subEntity.id;
           const isStaleRenewal =
             sameSub &&
@@ -705,19 +977,20 @@ export async function processRazorpayWebhook(
               db
                 .prepare(
                   `UPDATE entitlements
-                   SET plan = 'pro', licence_type = 'monthly', status = 'active',
+                   SET plan = 'pro', licence_type = ?, status = 'active',
                        starts_at = ?, expires_at = ?, provider = 'razorpay',
                        provider_reference = ?, cancel_at_cycle_end = 0,
                        last_payment_id = COALESCE(?, last_payment_id), updated_at = ?
                    WHERE user_id = ?`
                 )
                 .bind(
+                  resolvedPlanType,
                   nextStartsAt,
                   newExpiresAt,
                   subEntity.id,
                   paymentEntity?.id ?? null,
                   now,
-                  session.user_id
+                  resolvedUserId
                 )
             );
           }
@@ -734,18 +1007,28 @@ export async function processRazorpayWebhook(
     subEntity?.id
   ) {
     const session = await db
-      .prepare(
-        `SELECT user_id FROM checkout_sessions WHERE provider_reference = ?`
-      )
+      .prepare(`SELECT user_id FROM checkout_sessions WHERE provider_reference = ?`)
       .bind(subEntity.id)
       .first<{ user_id: string }>();
 
-    if (session) {
+    let resolvedUserId = session?.user_id ?? null;
+    if (!resolvedUserId) {
+      const fallbackEnt = await db
+        .prepare(
+          `SELECT user_id FROM entitlements
+           WHERE provider_reference = ? AND licence_type IN ('monthly', 'yearly')`
+        )
+        .bind(subEntity.id)
+        .first<{ user_id: string }>();
+      resolvedUserId = fallbackEnt?.user_id ?? null;
+    }
+
+    if (resolvedUserId) {
       const currentEnt = await db
         .prepare(
           'SELECT licence_type, status, provider_reference, expires_at FROM entitlements WHERE user_id = ?'
         )
-        .bind(session.user_id)
+        .bind(resolvedUserId)
         .first<Pick<EntitlementRow, 'licence_type' | 'status' | 'provider_reference' | 'expires_at'>>();
 
       const isLifetime =
@@ -788,9 +1071,9 @@ export async function processRazorpayWebhook(
                    cancel_at_cycle_end = ?,
                    expires_at = COALESCE(?, expires_at),
                    updated_at = ?
-               WHERE user_id = ? AND licence_type = 'monthly' AND provider_reference = ?`
+               WHERE user_id = ? AND licence_type IN ('monthly', 'yearly') AND provider_reference = ?`
             )
-            .bind(nextStatus, cancelFlag, nextExpiresAt, now, session.user_id, subEntity.id)
+            .bind(nextStatus, cancelFlag, nextExpiresAt, now, resolvedUserId, subEntity.id)
         );
       }
     }
@@ -801,7 +1084,19 @@ export async function processRazorpayWebhook(
         .prepare(`SELECT user_id, plan_type FROM checkout_sessions WHERE provider_reference = ?`)
         .bind(refId)
         .first<{ user_id: string; plan_type: string }>();
-      if (session) {
+      let resolvedUserId = session?.user_id ?? null;
+      let resolvedPlanType = session?.plan_type ?? null;
+      if (!resolvedUserId) {
+        const fallbackEnt = await db
+          .prepare(`SELECT user_id, licence_type FROM entitlements WHERE provider_reference = ?`)
+          .bind(refId)
+          .first<{ user_id: string; licence_type: string }>();
+        if (fallbackEnt && fallbackEnt.licence_type !== 'none') {
+          resolvedUserId = fallbackEnt.user_id;
+          resolvedPlanType = fallbackEnt.licence_type;
+        }
+      }
+      if (resolvedUserId && resolvedPlanType) {
         statements.push(
           db
             .prepare(
@@ -811,24 +1106,29 @@ export async function processRazorpayWebhook(
             )
             .bind(
               `pay_${crypto.randomUUID()}`,
-              session.user_id,
+              resolvedUserId,
               paymentEntity.id,
               refId,
               paymentEntity.amount ?? 0,
               paymentEntity.currency ?? EXPECTED_CURRENCY,
-              session.plan_type,
+              resolvedPlanType,
               eventId,
               now
             )
         );
       }
     }
-  } else if (eventType === 'refund.processed' || eventType === 'payment.dispute.lost') {
+  } else if (
+    eventType === 'refund.processed' ||
+    eventType === 'payment.dispute.created' ||
+    eventType === 'payment.dispute.won' ||
+    eventType === 'payment.dispute.lost'
+  ) {
     const targetPaymentId = refundEntity?.payment_id || paymentEntity?.id;
     if (targetPaymentId) {
       const paymentRow = await db
         .prepare(
-          `SELECT id, user_id, provider_payment_id, provider_order_or_subscription_id, amount, refunded_amount, plan_type
+          `SELECT id, user_id, provider_payment_id, provider_order_or_subscription_id, amount, refunded_amount, status, plan_type
            FROM payments WHERE provider_payment_id = ?`
         )
         .bind(targetPaymentId)
@@ -850,6 +1150,18 @@ export async function processRazorpayWebhook(
             db
               .prepare(`UPDATE payments SET status = ?, refunded_amount = ? WHERE id = ?`)
               .bind(nextPayStatus, newRefundedAmount, paymentRow.id)
+          );
+        } else if (eventType === 'payment.dispute.created') {
+          statements.push(
+            db
+              .prepare(`UPDATE payments SET status = 'disputed' WHERE id = ?`)
+              .bind(paymentRow.id)
+          );
+        } else if (eventType === 'payment.dispute.won') {
+          statements.push(
+            db
+              .prepare(`UPDATE payments SET status = 'captured' WHERE id = ? AND status = 'disputed'`)
+              .bind(paymentRow.id)
           );
         } else {
           statements.push(
@@ -904,6 +1216,10 @@ export async function processRazorpayWebhook(
       return { duplicate: true, eventType };
     }
     throw err;
+  }
+
+  if (priorSubToCancel) {
+    await cancelRazorpaySubscriptionSafely(env, priorSubToCancel, fetchFn);
   }
 
   return { duplicate: false, eventType };

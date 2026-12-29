@@ -104,7 +104,7 @@ function isEffectivePro(row: EntitlementRow, nowMs: number): boolean {
     return row.status === 'active';
   }
 
-  if (row.licence_type === 'monthly') {
+  if (row.licence_type === 'monthly' || row.licence_type === 'yearly') {
     const allowedStatuses: EntitlementStatus[] = ['active', 'cancelled', 'past_due', 'paused'];
     if (!allowedStatuses.includes(row.status)) {
       return false;
@@ -127,7 +127,7 @@ export function buildAuthoritativeEntitlement(
   const effectivePlan: PlanType = proActive ? 'pro' : 'free';
   const effectiveLicence: LicenceType = proActive ? row.licence_type : row.licence_type;
   const effectiveStatus: EntitlementStatus =
-    row.plan === 'pro' && !proActive && row.status === 'active' ? 'expired' : row.status;
+    row.plan === 'pro' && !proActive ? 'expired' : row.status;
 
   return {
     userId: user.id,

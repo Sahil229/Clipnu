@@ -18,6 +18,7 @@ import {
   ExtensionAuthCodeRow,
   ExtensionSessionRow,
   PaymentRow,
+  ProDeviceBindingRow,
   UserRow,
 } from '../src/types.js';
 
@@ -61,8 +62,10 @@ class InMemoryD1Database {
   public checkoutSessions = new Map<string, CheckoutSessionRow>();
   public payments = new Map<string, PaymentRow>();
   public webhookEvents = new Map<string, { event_id: string; event_type: string; processed_at: string }>();
+  public pricingConfig = new Map<string, string>([['lifetime_intro_active', 'true']]);
   public extensionAuthCodes = new Map<string, ExtensionAuthCodeRow>();
   public extensionSessions = new Map<string, ExtensionSessionRow>();
+  public proDeviceBindings = new Map<string, ProDeviceBindingRow>();
   public anonymousInstallations = new Map<string, AnonymousInstallationRow>();
   public usage = new Map<string, { id: string; user_id: string; period_key: string; successful_export_count: number; updated_at: string }>();
   public anonymousUsage = new Map<string, { id: string; install_id: string; period_key: string; successful_export_count: number; updated_at: string }>();
@@ -119,6 +122,10 @@ class InMemoryD1Database {
         }
         return null;
       }
+      if (sql.includes('FROM pro_device_bindings WHERE user_id = ?')) {
+        const userId = String(params[0]);
+        return (db.proDeviceBindings.get(userId) ?? null) as unknown as T;
+      }
       if (sql.includes('FROM anonymous_installations WHERE token_hash = ?')) {
         const hash = String(params[0]);
         for (const inst of db.anonymousInstallations.values()) {
@@ -144,9 +151,29 @@ class InMemoryD1Database {
         const r = db.anonymousExportReservations.get(reservationId);
         return (r && r.install_id === installId ? r : null) as unknown as T;
       }
+      if (sql.includes("FROM pricing_config WHERE key = 'lifetime_intro_active'")) {
+        const val = db.pricingConfig.get('lifetime_intro_active');
+        return (val !== undefined ? { value: val } : null) as unknown as T;
+      }
       if (sql.includes('FROM entitlements WHERE user_id = ?')) {
         const userId = String(params[0]);
         return (db.entitlements.get(userId) ?? null) as unknown as T;
+      }
+      if (sql.includes('FROM entitlements') && sql.includes('WHERE provider_reference = ?')) {
+        const ref = String(params[0]);
+        for (const ent of db.entitlements.values()) {
+          if (ent.provider_reference === ref) {
+            if (
+              sql.includes("IN ('monthly', 'yearly')") &&
+              ent.licence_type !== 'monthly' &&
+              ent.licence_type !== 'yearly'
+            ) {
+              continue;
+            }
+            return ent as unknown as T;
+          }
+        }
+        return null;
       }
       if (sql.includes('FROM checkout_sessions WHERE provider_reference = ?')) {
         const ref = String(params[0]);
@@ -205,25 +232,50 @@ class InMemoryD1Database {
         return { success: true };
       }
       if (sql.startsWith('INSERT INTO checkout_sessions')) {
-        const [id, userId, ref, amount, currency, createdAt] = params as [
-          string,
-          string,
-          string,
-          number,
-          string,
-          string,
-        ];
-        const planType = sql.includes("'lifetime'") ? 'lifetime' : 'monthly';
-        db.checkoutSessions.set(id, {
-          id,
-          user_id: userId,
-          plan_type: planType,
-          provider_reference: ref,
-          expected_amount: amount,
-          expected_currency: currency,
-          status: 'created',
-          created_at: createdAt,
-        });
+        if (sql.includes("'lifetime'")) {
+          const [id, userId, ref, amount, currency, expiresAt, createdAt] = params as [
+            string,
+            string,
+            string,
+            number,
+            string,
+            string | null,
+            string,
+          ];
+          db.checkoutSessions.set(id, {
+            id,
+            user_id: userId,
+            plan_type: 'lifetime',
+            provider_reference: ref,
+            expected_amount: amount,
+            expected_currency: currency,
+            status: 'created',
+            expires_at: expiresAt,
+            created_at: createdAt,
+          });
+        } else {
+          const [id, userId, planType, ref, amount, currency, expiresAt, createdAt] = params as [
+            string,
+            string,
+            'monthly' | 'yearly',
+            string,
+            number,
+            string,
+            string | null,
+            string,
+          ];
+          db.checkoutSessions.set(id, {
+            id,
+            user_id: userId,
+            plan_type: planType,
+            provider_reference: ref,
+            expected_amount: amount,
+            expected_currency: currency,
+            status: 'created',
+            expires_at: expiresAt,
+            created_at: createdAt,
+          });
+        }
         return { success: true };
       }
       if (sql.startsWith("UPDATE checkout_sessions SET status = 'completed' WHERE id = ?")) {
@@ -270,6 +322,26 @@ class InMemoryD1Database {
         if (existing) db.payments.set(id, { ...existing, status, refunded_amount: refundedAmount });
         return { success: true };
       }
+      if (sql.startsWith("UPDATE payments SET status = 'disputed' WHERE id = ?")) {
+        const [id] = params as [string];
+        const existing = db.payments.get(id);
+        if (existing) db.payments.set(id, { ...existing, status: 'disputed' });
+        return { success: true };
+      }
+      if (sql.startsWith("UPDATE payments SET status = 'captured' WHERE id = ? AND status = 'disputed'")) {
+        const [id] = params as [string];
+        const existing = db.payments.get(id);
+        if (existing && existing.status === 'disputed') {
+          db.payments.set(id, { ...existing, status: 'captured' });
+        }
+        return { success: true };
+      }
+      if (sql.startsWith("UPDATE payments SET status = 'dispute_lost' WHERE id = ?")) {
+        const [id] = params as [string];
+        const existing = db.payments.get(id);
+        if (existing) db.payments.set(id, { ...existing, status: 'dispute_lost' });
+        return { success: true };
+      }
       if (sql.startsWith('INSERT INTO extension_auth_codes')) {
         const [codeHash, userId, expiresAt, createdAt] = params as [string, string, string, string];
         db.extensionAuthCodes.set(codeHash, {
@@ -286,14 +358,17 @@ class InMemoryD1Database {
         const existing = db.extensionAuthCodes.get(codeHash);
         if (existing && !existing.used_at) {
           db.extensionAuthCodes.set(codeHash, { ...existing, used_at: usedAt });
+          return { success: true, meta: { changes: 1 } };
         }
-        return { success: true };
+        return { success: true, meta: { changes: 0 } };
       }
       if (sql.startsWith('INSERT INTO extension_sessions')) {
-        const [id, userId, tokenHash, extensionId, expiresAt, lastUsedAt, createdAt] = params as [
+        const [id, userId, tokenHash, extensionId, deviceId, deviceLabel, expiresAt, lastUsedAt, createdAt] = params as [
           string,
           string,
           string,
+          string | null,
+          string | null,
           string | null,
           string,
           string,
@@ -304,11 +379,102 @@ class InMemoryD1Database {
           user_id: userId,
           token_hash: tokenHash,
           extension_id: extensionId,
+          device_id: deviceId,
+          device_label: deviceLabel,
           expires_at: expiresAt,
           revoked_at: null,
           last_used_at: lastUsedAt,
           created_at: createdAt,
         });
+        return { success: true };
+      }
+      if (sql.startsWith('UPDATE extension_sessions SET revoked_at = ?\n           WHERE user_id = ? AND device_id = ?')) {
+        const [revokedAt, userId, deviceId] = params as [string, string, string];
+        for (const [id, sess] of db.extensionSessions.entries()) {
+          if (sess.user_id === userId && sess.device_id === deviceId && !sess.revoked_at) {
+            db.extensionSessions.set(id, { ...sess, revoked_at: revokedAt });
+          }
+        }
+        return { success: true };
+      }
+      if (sql.startsWith('INSERT OR IGNORE INTO pro_device_bindings')) {
+        const [userId, deviceId, deviceLabel, activeSessionId, createdAt, updatedAt] = params as [
+          string, string, string | null, string, string, string
+        ];
+        if (db.proDeviceBindings.has(userId)) {
+          return { success: true, meta: { changes: 0 } };
+        }
+        db.proDeviceBindings.set(userId, {
+          user_id: userId,
+          device_id: deviceId,
+          device_label: deviceLabel,
+          active_session_id: activeSessionId,
+          transfer_count: 0,
+          last_transferred_at: null,
+          created_at: createdAt,
+          updated_at: updatedAt,
+        });
+        return { success: true, meta: { changes: 1 } };
+      }
+      if (sql.includes('UPDATE pro_device_bindings') && sql.includes('WHERE user_id = ? AND device_id = ?')) {
+        if (sql.includes('SET active_session_id = ?')) {
+          const [activeSessionId, deviceLabel, updatedAt, userId, deviceId] = params as [
+            string, string | null, string, string, string
+          ];
+          const existing = db.proDeviceBindings.get(userId);
+          if (existing && existing.device_id === deviceId) {
+            db.proDeviceBindings.set(userId, {
+              ...existing,
+              active_session_id: activeSessionId,
+              device_label: deviceLabel ?? existing.device_label,
+              updated_at: updatedAt,
+            });
+            return { success: true, meta: { changes: 1 } };
+          }
+          return { success: true, meta: { changes: 0 } };
+        }
+        if (sql.includes('SET device_id = ?, device_label = ?')) {
+          const [newDeviceId, deviceLabel, activeSessionId, updatedAt, userId, expectedDeviceId] = params as [
+            string, string | null, string, string, string, string
+          ];
+          const existing = db.proDeviceBindings.get(userId);
+          if (existing && existing.device_id === expectedDeviceId) {
+            db.proDeviceBindings.set(userId, {
+              ...existing,
+              device_id: newDeviceId,
+              device_label: deviceLabel,
+              active_session_id: activeSessionId,
+              updated_at: updatedAt,
+            });
+            return { success: true, meta: { changes: 1 } };
+          }
+          return { success: true, meta: { changes: 0 } };
+        }
+      }
+      if (sql.startsWith('UPDATE pro_device_bindings SET updated_at = ? WHERE user_id = ? AND device_id = ?')) {
+        const [updatedAt, userId, deviceId] = params as [string, string, string];
+        const existing = db.proDeviceBindings.get(userId);
+        if (existing && existing.device_id === deviceId) {
+          db.proDeviceBindings.set(userId, { ...existing, updated_at: updatedAt });
+        }
+        return { success: true };
+      }
+      if (sql.includes('transfer_count = transfer_count + 1')) {
+        const [sentinel1, sentinel2, lastTransferredAt, updatedAt, userId] = params as [
+          string, string, string, string, string
+        ];
+        const existing = db.proDeviceBindings.get(userId);
+        if (existing) {
+          db.proDeviceBindings.set(userId, {
+            ...existing,
+            device_id: sentinel1,
+            device_label: null,
+            active_session_id: sentinel2,
+            transfer_count: existing.transfer_count + 1,
+            last_transferred_at: lastTransferredAt,
+            updated_at: updatedAt,
+          });
+        }
         return { success: true };
       }
       if (sql.startsWith('UPDATE extension_sessions SET last_used_at = ? WHERE id = ?')) {
@@ -495,11 +661,13 @@ class InMemoryD1Database {
         }
         return { success: true };
       }
-      if (sql.includes("SET plan = 'pro', licence_type = 'monthly'")) {
-        // verifyCheckoutPayment uses 7 params (providerRef, now, expiresAt, providerRef, paymentId, now, userId)
-        // webhook uses 6 params (nextStartsAt, newExpiresAt, subId, paymentId, now, userId)
-        if (params.length === 7) {
-          const [refCheck, nowVal, expiresAt, ref, payId, updatedAt, userId] = params as [
+      if (sql.includes('SET plan = \'pro\', licence_type = ?, status = \'active\'')) {
+        // verifyCheckoutPayment uses 9 params (planType, planType, providerRef, now, expiresAt, providerRef, paymentId, now, userId)
+        // webhook uses 7 params (planType, nextStartsAt, newExpiresAt, subId, paymentId, now, userId)
+        if (params.length === 9) {
+          const [planType, , refCheck, nowVal, expiresAt, ref, payId, updatedAt, userId] = params as [
+            'monthly' | 'yearly',
+            'monthly' | 'yearly',
             string,
             string,
             string,
@@ -511,11 +679,11 @@ class InMemoryD1Database {
           const existing = db.entitlements.get(userId);
           if (existing) {
             const keepStart =
-              existing.licence_type === 'monthly' && existing.provider_reference === refCheck;
+              existing.licence_type === planType && existing.provider_reference === refCheck;
             db.entitlements.set(userId, {
               ...existing,
               plan: 'pro',
-              licence_type: 'monthly',
+              licence_type: planType,
               status: 'active',
               starts_at: keepStart ? existing.starts_at : nowVal,
               expires_at: expiresAt,
@@ -528,7 +696,8 @@ class InMemoryD1Database {
           }
           return { success: true };
         }
-        const [startsAt, expiresAt, ref, payId, updatedAt, userId] = params as [
+        const [planType, startsAt, expiresAt, ref, payId, updatedAt, userId] = params as [
+          'monthly' | 'yearly',
           string,
           string,
           string,
@@ -541,7 +710,7 @@ class InMemoryD1Database {
           db.entitlements.set(userId, {
             ...existing,
             plan: 'pro',
-            licence_type: 'monthly',
+            licence_type: planType,
             status: 'active',
             starts_at: startsAt,
             expires_at: expiresAt,
@@ -557,7 +726,7 @@ class InMemoryD1Database {
       if (sql.includes("SET status = 'cancelled', cancel_at_cycle_end = 1")) {
         const [updatedAt, userId] = params as [string, string];
         const existing = db.entitlements.get(userId);
-        if (existing && existing.licence_type === 'monthly') {
+        if (existing && (existing.licence_type === 'monthly' || existing.licence_type === 'yearly')) {
           db.entitlements.set(userId, {
             ...existing,
             status: 'cancelled',
@@ -579,7 +748,7 @@ class InMemoryD1Database {
         const existing = db.entitlements.get(userId);
         if (
           existing &&
-          existing.licence_type === 'monthly' &&
+          (existing.licence_type === 'monthly' || existing.licence_type === 'yearly') &&
           existing.provider_reference === subId
         ) {
           db.entitlements.set(userId, {
@@ -654,8 +823,10 @@ function createEnv(db: InMemoryD1Database, overrides?: Partial<Env>): Env {
     RAZORPAY_KEY_ID: KEY_ID,
     RAZORPAY_KEY_SECRET: KEY_SECRET,
     RAZORPAY_WEBHOOK_SECRET: WEBHOOK_SECRET,
-    RAZORPAY_MONTHLY_PLAN_ID: 'plan_test_monthly_10usd',
+    RAZORPAY_MONTHLY_PLAN_ID: 'plan_test_monthly_8usd',
     RAZORPAY_MONTHLY_TOTAL_COUNT: '1200',
+    RAZORPAY_YEARLY_PLAN_ID: 'plan_test_yearly_49usd',
+    RAZORPAY_YEARLY_TOTAL_COUNT: '100',
     ...overrides,
   };
 }
@@ -833,7 +1004,7 @@ test('enforces CORS, unauthorized 401, and GET /api/entitlement', async () => {
   assert.equal(okRes.status, 200);
 });
 
-test('creates $49 Lifetime order, verifies order_id|payment_id signature, and rejects tampered signature', async () => {
+test('creates $65 Lifetime intro order, verifies order_id|payment_id signature, and rejects tampered signature', async () => {
   resetRateLimitForTests();
   const db = new InMemoryD1Database();
   const env = createEnv(db);
@@ -844,7 +1015,7 @@ test('creates $49 Lifetime order, verifies order_id|payment_id signature, and re
   const mockFetch: FetchLike = async (input) => {
     const url = String(input);
     if (url.endsWith('/orders')) {
-      return new Response(JSON.stringify({ id: 'order_lt_1', amount: 4900, currency: 'USD' }), {
+      return new Response(JSON.stringify({ id: 'order_lt_1', amount: 6500, currency: 'USD' }), {
         status: 200,
       });
     }
@@ -853,7 +1024,7 @@ test('creates $49 Lifetime order, verifies order_id|payment_id signature, and re
         JSON.stringify({
           id: 'pay_lt_1',
           order_id: 'order_lt_1',
-          amount: 4900,
+          amount: 6500,
           currency: 'USD',
           status: 'captured',
         }),
@@ -877,7 +1048,7 @@ test('creates $49 Lifetime order, verifies order_id|payment_id signature, and re
     data: { orderId: string; amount: number; currency: string; keyId: string };
   };
   assert.equal(orderJson.data.orderId, 'order_lt_1');
-  assert.equal(orderJson.data.amount, 4900);
+  assert.equal(orderJson.data.amount, 6500);
   assert.equal(orderJson.data.currency, 'USD');
 
   // Wrong signature rejected
@@ -957,6 +1128,16 @@ test('handles subscription lifecycle, payment_id|subscription_id signature, cycl
 
   const mockFetch: FetchLike = async (input, init) => {
     const url = String(input);
+    if (url.endsWith('/plans/plan_test_monthly_8usd')) {
+      return new Response(
+        JSON.stringify({
+          id: 'plan_test_monthly_8usd',
+          period: 'monthly',
+          item: { amount: 800, currency: 'USD' },
+        }),
+        { status: 200 }
+      );
+    }
     if (url.endsWith('/subscriptions')) {
       const parsed = JSON.parse(String(init?.body)) as { total_count: number };
       capturedTotalCount = parsed.total_count;
@@ -964,7 +1145,7 @@ test('handles subscription lifecycle, payment_id|subscription_id signature, cycl
     }
     if (url.endsWith('/payments/pay_m_1')) {
       return new Response(
-        JSON.stringify({ id: 'pay_m_1', amount: 1000, currency: 'USD', status: 'captured' }),
+        JSON.stringify({ id: 'pay_m_1', amount: 800, currency: 'USD', status: 'captured' }),
         { status: 200 }
       );
     }
@@ -1046,6 +1227,16 @@ test('enforces raw-body webhook signature, idempotency, amount mismatch, payment
 
   const mockFetch: FetchLike = async (input) => {
     const url = String(input);
+    if (url.endsWith('/plans/plan_test_monthly_8usd')) {
+      return new Response(
+        JSON.stringify({
+          id: 'plan_test_monthly_8usd',
+          period: 'monthly',
+          item: { amount: 800, currency: 'USD' },
+        }),
+        { status: 200 }
+      );
+    }
     if (url.endsWith('/subscriptions')) {
       return new Response(JSON.stringify({ id: 'sub_wh_1' }), { status: 200 });
     }
@@ -1115,7 +1306,7 @@ test('enforces raw-body webhook signature, idempotency, amount mismatch, payment
     event: 'subscription.charged',
     payload: {
       subscription: { entity: { id: 'sub_wh_1', current_end: cycleEnd1 } },
-      payment: { entity: { id: 'pay_cycle_1', amount: 1000, currency: 'USD' } },
+      payment: { entity: { id: 'pay_cycle_1', amount: 800, currency: 'USD' } },
     },
   });
 
@@ -1124,7 +1315,7 @@ test('enforces raw-body webhook signature, idempotency, amount mismatch, payment
     event: 'subscription.charged',
     payload: {
       subscription: { entity: { id: 'sub_wh_1', current_end: cycleEnd1 } },
-      payment: { entity: { id: 'pay_cycle_1', amount: 1000, currency: 'USD' } },
+      payment: { entity: { id: 'pay_cycle_1', amount: 800, currency: 'USD' } },
     },
   });
   const dupJson = (await dupRes.json()) as { data: { duplicate: boolean } };
@@ -1136,7 +1327,7 @@ test('enforces raw-body webhook signature, idempotency, amount mismatch, payment
     event: 'subscription.charged',
     payload: {
       subscription: { entity: { id: 'sub_wh_1', current_end: cycleEnd2 } },
-      payment: { entity: { id: 'pay_cycle_2', amount: 1000, currency: 'USD' } },
+      payment: { entity: { id: 'pay_cycle_2', amount: 800, currency: 'USD' } },
     },
   });
 
@@ -1144,7 +1335,7 @@ test('enforces raw-body webhook signature, idempotency, amount mismatch, payment
   await sendSignedWebhook('evt_refund_old', {
     event: 'refund.processed',
     payload: {
-      refund: { entity: { id: 'rfnd_1', payment_id: 'pay_cycle_1', amount: 1000 } },
+      refund: { entity: { id: 'rfnd_1', payment_id: 'pay_cycle_1', amount: 800 } },
     },
   });
   const entAfterOldRefund = await resolveUserEntitlement(env.DB, {
@@ -1166,7 +1357,7 @@ test('enforces raw-body webhook signature, idempotency, amount mismatch, payment
   await sendSignedWebhook('evt_lt_captured', {
     event: 'payment.captured',
     payload: {
-      payment: { entity: { id: 'pay_lt_wh', order_id: 'order_wh_lt', amount: 4900, currency: 'USD' } },
+      payment: { entity: { id: 'pay_lt_wh', order_id: 'order_wh_lt', amount: 6500, currency: 'USD' } },
     },
   });
 
@@ -1187,7 +1378,7 @@ test('enforces raw-body webhook signature, idempotency, amount mismatch, payment
   await sendSignedWebhook('evt_refund_lt', {
     event: 'refund.processed',
     payload: {
-      refund: { entity: { id: 'rfnd_lt', payment_id: 'pay_lt_wh', amount: 4900 } },
+      refund: { entity: { id: 'rfnd_lt', payment_id: 'pay_lt_wh', amount: 6500 } },
     },
   });
   const entAfterLtRefund = await resolveUserEntitlement(env.DB, {
@@ -1210,6 +1401,16 @@ test('protects against out-of-order subscription events, order_id mismatch, conc
   const ltToken = makeAuthToken(privateKey, 'uid-edge-lt', now);
   const edgeFetch: FetchLike = async (input) => {
     const url = String(input);
+    if (url.endsWith('/plans/plan_test_monthly_8usd')) {
+      return new Response(
+        JSON.stringify({
+          id: 'plan_test_monthly_8usd',
+          period: 'monthly',
+          item: { amount: 800, currency: 'USD' },
+        }),
+        { status: 200 }
+      );
+    }
     if (url.endsWith('/orders')) {
       return new Response(JSON.stringify({ id: 'order_expected' }), { status: 200 });
     }
@@ -1218,7 +1419,7 @@ test('protects against out-of-order subscription events, order_id mismatch, conc
         JSON.stringify({
           id: 'pay_mismatch_ord',
           order_id: 'order_different',
-          amount: 4900,
+          amount: 6500,
           currency: 'USD',
           status: 'captured',
         }),
@@ -1230,7 +1431,7 @@ test('protects against out-of-order subscription events, order_id mismatch, conc
         JSON.stringify({
           id: 'pay_lt_partial',
           order_id: 'order_expected',
-          amount: 4900,
+          amount: 6500,
           currency: 'USD',
           status: 'captured',
         }),
@@ -1312,7 +1513,7 @@ test('protects against out-of-order subscription events, order_id mismatch, conc
     );
   };
 
-  // Partial refund #1 ($20 of $49) -> Pro MUST remain active
+  // Partial refund #1 ($20 of $65) -> Pro MUST remain active
   await sendSignedWebhook('evt_part_1', {
     event: 'refund.processed',
     payload: { refund: { entity: { id: 'rfnd_p1', payment_id: 'pay_lt_partial', amount: 2000 } } },
@@ -1324,15 +1525,15 @@ test('protects against out-of-order subscription events, order_id mismatch, conc
   });
   assert.equal(afterPartial1.plan, 'pro');
 
-  // Concurrent duplicate partial refund #2 ($29 -> cumulative $49) -> only counted once, revokes Pro
+  // Concurrent duplicate partial refund #2 ($45 -> cumulative $65) -> only counted once, revokes Pro
   const [c1, c2] = await Promise.all([
     sendSignedWebhook('evt_part_2', {
       event: 'refund.processed',
-      payload: { refund: { entity: { id: 'rfnd_p2', payment_id: 'pay_lt_partial', amount: 2900 } } },
+      payload: { refund: { entity: { id: 'rfnd_p2', payment_id: 'pay_lt_partial', amount: 4500 } } },
     }),
     sendSignedWebhook('evt_part_2', {
       event: 'refund.processed',
-      payload: { refund: { entity: { id: 'rfnd_p2', payment_id: 'pay_lt_partial', amount: 2900 } } },
+      payload: { refund: { entity: { id: 'rfnd_p2', payment_id: 'pay_lt_partial', amount: 4500 } } },
     }),
   ]);
   assert.equal(c1.status, 200);
@@ -1364,7 +1565,7 @@ test('protects against out-of-order subscription events, order_id mismatch, conc
     event: 'subscription.charged',
     payload: {
       subscription: { entity: { id: 'sub_edge_1', current_end: cycle2End } },
-      payment: { entity: { id: 'pay_edge_2', amount: 1000, currency: 'USD' } },
+      payment: { entity: { id: 'pay_edge_2', amount: 800, currency: 'USD' } },
     },
   });
 
@@ -1691,4 +1892,896 @@ test('export quotas: anonymous Free 6/month enforcement, release on failure, and
     { nowSeconds: nextMonthNow }
   );
   assert.equal(relRes.status, 200);
+});
+
+test('pro device management: single active device, 409 rejection, concurrent race, transfer, cooldown, Free multi-device, and Free-to-Pro upgrade', async () => {
+  resetRateLimitForTests();
+  const { privateKey, jwks } = createTestRsaKeys();
+  const db = new InMemoryD1Database();
+  const env = createEnv(db, { ALLOWED_EXTENSION_IDS: 'affpapeicncdlkdefgfpkhleibepnkje' });
+  const extOrigin = 'chrome-extension://affpapeicncdlkdefgfpkhleibepnkje';
+  const now = Math.floor(Date.now() / 1000);
+
+  const deviceA = 'dev_11111111-1111-4111-8111-111111111111';
+  const deviceB = 'dev_22222222-2222-4222-8222-222222222222';
+  const deviceC = 'dev_33333333-3333-4333-8333-333333333333';
+
+  const makeToken = (sub: string, email: string) =>
+    signJwt(
+      {
+        iss: `https://securetoken.google.com/${PROJECT_ID}`,
+        aud: PROJECT_ID,
+        sub,
+        email,
+        email_verified: true,
+        iat: now - 5,
+        auth_time: now - 5,
+        exp: now + 3600,
+      },
+      privateKey
+    );
+
+  const getCode = async (fbToken: string, nowSec = now) => {
+    const res = await handleRequest(
+      new Request('https://api.clipki.test/api/auth/extension/code', {
+        method: 'POST',
+        headers: { Origin: STAGING_ORIGIN, Authorization: `Bearer ${fbToken}` },
+      }),
+      env,
+      { jwksOverride: jwks, nowSeconds: nowSec }
+    );
+    assert.equal(res.status, 200);
+    const body = (await res.json()) as { ok: true; data: { code: string } };
+    return body.data.code;
+  };
+
+  // --- A. Free account allows multiple devices ---
+  const freeFbToken = makeToken('uid-free-multi', 'freemulti@example.com');
+  const freeCode1 = await getCode(freeFbToken);
+  const freeCode2 = await getCode(freeFbToken);
+
+  const freeEx1 = await handleRequest(
+    new Request('https://api.clipki.test/api/auth/extension/exchange', {
+      method: 'POST',
+      headers: { Origin: extOrigin, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ code: freeCode1, deviceId: deviceA, deviceLabel: 'Chrome on Windows' }),
+    }),
+    env,
+    { nowSeconds: now }
+  );
+  assert.equal(freeEx1.status, 200);
+  const freeSess1 = ((await freeEx1.json()) as { ok: true; data: { sessionToken: string } }).data.sessionToken;
+
+  const freeEx2 = await handleRequest(
+    new Request('https://api.clipki.test/api/auth/extension/exchange', {
+      method: 'POST',
+      headers: { Origin: extOrigin, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ code: freeCode2, deviceId: deviceB, deviceLabel: 'Chrome on macOS' }),
+    }),
+    env,
+    { nowSeconds: now }
+  );
+  assert.equal(freeEx2.status, 200);
+  const freeSess2 = ((await freeEx2.json()) as { ok: true; data: { sessionToken: string } }).data.sessionToken;
+
+  // --- B. Free-to-Pro upgrade reconciles to 1 active device ---
+  const freeUser = Array.from(db.users.values()).find((u) => u.auth_provider_uid === 'uid-free-multi')!;
+  const freeEnt = db.entitlements.get(freeUser.id)!;
+  db.entitlements.set(freeUser.id, {
+    ...freeEnt,
+    plan: 'pro',
+    licence_type: 'lifetime',
+    status: 'active',
+  });
+
+  // First Free session to verify claims the single Pro binding; second is rejected
+  const claim1 = await handleRequest(
+    new Request('https://api.clipki.test/api/auth/extension/session', {
+      method: 'GET',
+      headers: { Origin: extOrigin, Authorization: `Bearer ${freeSess1}` },
+    }),
+    env,
+    { nowSeconds: now }
+  );
+  assert.equal(claim1.status, 200);
+
+  const claim2 = await handleRequest(
+    new Request('https://api.clipki.test/api/auth/extension/session', {
+      method: 'GET',
+      headers: { Origin: extOrigin, Authorization: `Bearer ${freeSess2}` },
+    }),
+    env,
+    { nowSeconds: now }
+  );
+  assert.equal(claim2.status, 401);
+
+  // --- C. Pro user: concurrent registration race -> only 1 succeeds, other gets 409 ---
+  const proFbToken = makeToken('uid-pro-device', 'prodevice@example.com');
+  await findOrCreateUser(env.DB, { uid: 'uid-pro-device', email: 'prodevice@example.com', emailVerified: true });
+  const proUser = Array.from(db.users.values()).find((u) => u.auth_provider_uid === 'uid-pro-device')!;
+  await ensureDefaultFreeEntitlement(env.DB, proUser.id);
+  const proEnt = db.entitlements.get(proUser.id)!;
+  db.entitlements.set(proUser.id, {
+    ...proEnt,
+    plan: 'pro',
+    licence_type: 'lifetime',
+    status: 'active',
+  });
+
+  const cRace1 = await getCode(proFbToken);
+  const cRace2 = await getCode(proFbToken);
+  const [raceRes1, raceRes2] = await Promise.all([
+    handleRequest(
+      new Request('https://api.clipki.test/api/auth/extension/exchange', {
+        method: 'POST',
+        headers: { Origin: extOrigin, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ code: cRace1, deviceId: deviceA, deviceLabel: 'Chrome on Windows' }),
+      }),
+      env,
+      { nowSeconds: now }
+    ),
+    handleRequest(
+      new Request('https://api.clipki.test/api/auth/extension/exchange', {
+        method: 'POST',
+        headers: { Origin: extOrigin, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ code: cRace2, deviceId: deviceB, deviceLabel: 'Chrome on macOS' }),
+      }),
+      env,
+      { nowSeconds: now }
+    ),
+  ]);
+  const statuses = [raceRes1.status, raceRes2.status].sort();
+  assert.deepEqual(statuses, [200, 409]);
+
+  const winnerRes = raceRes1.status === 200 ? raceRes1 : raceRes2;
+  const loserRes = raceRes1.status === 409 ? raceRes1 : raceRes2;
+  const winnerDevice = raceRes1.status === 200 ? deviceA : deviceB;
+  const otherDevice = raceRes1.status === 200 ? deviceB : deviceA;
+
+  const loserBody = (await loserRes.json()) as { ok: false; error: { code: string } };
+  assert.equal(loserBody.error.code, 'DEVICE_LIMIT_REACHED');
+  const winnerSess1 = ((await winnerRes.json()) as { ok: true; data: { sessionToken: string } }).data.sessionToken;
+
+  // --- D. Same-device reconnection works (and keeps binding even if old session expired) ---
+  const freshProFbToken = signJwt(
+    {
+      iss: `https://securetoken.google.com/${PROJECT_ID}`,
+      aud: PROJECT_ID,
+      sub: 'uid-pro-device',
+      email: 'prodevice@example.com',
+      email_verified: true,
+      iat: now + 31 * 86400 - 5,
+      auth_time: now + 31 * 86400 - 5,
+      exp: now + 31 * 86400 + 3600,
+    },
+    privateKey
+  );
+  const sameCode = await getCode(freshProFbToken, now + 31 * 86400);
+  const sameEx = await handleRequest(
+    new Request('https://api.clipki.test/api/auth/extension/exchange', {
+      method: 'POST',
+      headers: { Origin: extOrigin, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ code: sameCode, deviceId: winnerDevice, deviceLabel: 'Chrome on Windows' }),
+    }),
+    env,
+    { nowSeconds: now + 31 * 86400 }
+  );
+  assert.equal(sameEx.status, 200);
+  const winnerSess2 = ((await sameEx.json()) as { ok: true; data: { sessionToken: string } }).data.sessionToken;
+
+  // Old session on same device was revoked on reconnect
+  const oldSessCheck = await handleRequest(
+    new Request('https://api.clipki.test/api/auth/extension/session', {
+      method: 'GET',
+      headers: { Origin: extOrigin, Authorization: `Bearer ${winnerSess1}` },
+    }),
+    env,
+    { nowSeconds: now + 31 * 86400 }
+  );
+  assert.equal(oldSessCheck.status, 401);
+
+  // --- E. Website GET /api/auth/device & POST /api/auth/device/release + transfer + cooldown ---
+  const devStatusRes = await handleRequest(
+    new Request('https://api.clipki.test/api/auth/device', {
+      method: 'GET',
+      headers: { Origin: STAGING_ORIGIN, Authorization: `Bearer ${freshProFbToken}` },
+    }),
+    env,
+    { jwksOverride: jwks, nowSeconds: now + 31 * 86400 }
+  );
+  assert.equal(devStatusRes.status, 200);
+  const devStatusBody = (await devStatusRes.json()) as { ok: true; data: { bound: boolean; deviceLabel: string } };
+  assert.equal(devStatusBody.data.bound, true);
+
+  const releaseRes = await handleRequest(
+    new Request('https://api.clipki.test/api/auth/device/release', {
+      method: 'POST',
+      headers: { Origin: STAGING_ORIGIN, Authorization: `Bearer ${freshProFbToken}` },
+    }),
+    env,
+    { jwksOverride: jwks, nowSeconds: now + 31 * 86400 }
+  );
+  assert.equal(releaseRes.status, 200);
+
+  // Immediate second release hits 429 TRANSFER_COOLDOWN
+  const rapidReleaseRes = await handleRequest(
+    new Request('https://api.clipki.test/api/auth/device/release', {
+      method: 'POST',
+      headers: { Origin: STAGING_ORIGIN, Authorization: `Bearer ${freshProFbToken}` },
+    }),
+    env,
+    { jwksOverride: jwks, nowSeconds: now + 31 * 86400 + 10 }
+  );
+  assert.equal(rapidReleaseRes.status, 429);
+
+  // Old device session is rejected after release
+  const oldAfterRelease = await handleRequest(
+    new Request('https://api.clipki.test/api/auth/extension/session', {
+      method: 'GET',
+      headers: { Origin: extOrigin, Authorization: `Bearer ${winnerSess2}` },
+    }),
+    env,
+    { nowSeconds: now + 31 * 86400 + 15 }
+  );
+  assert.equal(oldAfterRelease.status, 401);
+
+  // New device / reinstalled device can now connect
+  const transferCode = await getCode(freshProFbToken, now + 31 * 86400 + 20);
+  const transferEx = await handleRequest(
+    new Request('https://api.clipki.test/api/auth/extension/exchange', {
+      method: 'POST',
+      headers: { Origin: extOrigin, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ code: transferCode, deviceId: otherDevice, deviceLabel: 'New Chrome' }),
+    }),
+    env,
+    { nowSeconds: now + 31 * 86400 + 20 }
+  );
+  assert.equal(transferEx.status, 200);
+  const newSess = ((await transferEx.json()) as { ok: true; data: { sessionToken: string } }).data.sessionToken;
+
+  // Third device is now rejected with 409
+  const c3 = await getCode(freshProFbToken, now + 31 * 86400 + 25);
+  const ex3 = await handleRequest(
+    new Request('https://api.clipki.test/api/auth/extension/exchange', {
+      method: 'POST',
+      headers: { Origin: extOrigin, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ code: c3, deviceId: deviceC }),
+    }),
+    env,
+    { nowSeconds: now + 31 * 86400 + 25 }
+  );
+  assert.equal(ex3.status, 409);
+
+  // --- F. Pro-to-Free downgrade does not lock out the user ---
+  db.entitlements.set(proUser.id, {
+    ...proEnt,
+    plan: 'free',
+    licence_type: 'none',
+    status: 'expired',
+  });
+  const afterDowngrade = await handleRequest(
+    new Request('https://api.clipki.test/api/auth/extension/session', {
+      method: 'GET',
+      headers: { Origin: extOrigin, Authorization: `Bearer ${newSess}` },
+    }),
+    env,
+    { nowSeconds: now + 31 * 86400 + 30 }
+  );
+  assert.equal(afterDowngrade.status, 200);
+});
+
+
+test('GET /api/pricing, manual $65->$90 Lifetime switch, client price manipulation guard, and existing customer preservation', async () => {
+  resetRateLimitForTests();
+  const db = new InMemoryD1Database();
+  const env = createEnv(db);
+  const { privateKey, jwks } = createTestRsaKeys();
+  const now = 1_760_000_000;
+
+  // 1. Initial GET /api/pricing returns $65 intro, $8 monthly, $49 yearly with Cache-Control: no-store
+  const p1 = await handleRequest(
+    new Request('https://api.example.com/api/pricing', {
+      headers: { Origin: STAGING_ORIGIN },
+    }),
+    env
+  );
+  assert.equal(p1.status, 200);
+  assert.equal(p1.headers.get('Cache-Control'), 'no-store');
+  const p1Json = (await p1.json()) as {
+    ok: true;
+    data: {
+      currency: string;
+      lifetime: { amountCents: number; standardAmountCents: number; introActive: boolean };
+      monthly: { amountCents: number; referenceAmountCents: number; available: boolean };
+      yearly: { amountCents: number; referenceAmountCents: number; available: boolean };
+    };
+  };
+  assert.equal(p1Json.data.currency, 'USD');
+  assert.equal(p1Json.data.lifetime.amountCents, 6500);
+  assert.equal(p1Json.data.lifetime.standardAmountCents, 9000);
+  assert.equal(p1Json.data.lifetime.introActive, true);
+  assert.equal(p1Json.data.monthly.amountCents, 800);
+  assert.equal(p1Json.data.yearly.amountCents, 4900);
+
+  // 2. Customer A buys Lifetime at $65 even if client tries to send manipulated amount in body
+  const tokenA = makeAuthToken(privateKey, 'uid-intro-a', now);
+  let lastOrderAmount = 0;
+  const mockFetch: FetchLike = async (input, init) => {
+    const url = String(input);
+    if (url.endsWith('/orders')) {
+      const body = JSON.parse(String(init?.body)) as { amount: number };
+      lastOrderAmount = body.amount;
+      const id = body.amount === 6500 ? 'order_intro_65' : 'order_std_90';
+      return new Response(JSON.stringify({ id, amount: body.amount, currency: 'USD' }), {
+        status: 200,
+      });
+    }
+    if (url.endsWith('/payments/pay_intro_65')) {
+      return new Response(
+        JSON.stringify({
+          id: 'pay_intro_65',
+          order_id: 'order_intro_65',
+          amount: 6500,
+          currency: 'USD',
+          status: 'captured',
+        }),
+        { status: 200 }
+      );
+    }
+    if (url.endsWith('/payments/pay_std_90')) {
+      return new Response(
+        JSON.stringify({
+          id: 'pay_std_90',
+          order_id: 'order_std_90',
+          amount: 9000,
+          currency: 'USD',
+          status: 'captured',
+        }),
+        { status: 200 }
+      );
+    }
+    return new Response('{}', { status: 404 });
+  };
+
+  const orderA = await handleRequest(
+    new Request('https://api.example.com/api/checkout/order', {
+      method: 'POST',
+      headers: {
+        Origin: STAGING_ORIGIN,
+        Authorization: `Bearer ${tokenA}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({ amount: 100, currency: 'INR' }), // malicious client payload ignored
+    }),
+    env,
+    { jwksOverride: jwks, nowSeconds: now, fetchFn: mockFetch }
+  );
+  assert.equal(orderA.status, 200);
+  assert.equal(lastOrderAmount, 6500);
+
+  const sigA = await computeHmacSha256Hex('order_intro_65|pay_intro_65', KEY_SECRET);
+  const verA = await handleRequest(
+    new Request('https://api.example.com/api/checkout/verify', {
+      method: 'POST',
+      headers: {
+        Origin: STAGING_ORIGIN,
+        Authorization: `Bearer ${tokenA}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({
+        planType: 'lifetime',
+        orderId: 'order_intro_65',
+        paymentId: 'pay_intro_65',
+        signature: sigA,
+      }),
+    }),
+    env,
+    { jwksOverride: jwks, nowSeconds: now, fetchFn: mockFetch }
+  );
+  assert.equal(verA.status, 200);
+
+  // 3. Owner manually switches lifetime_intro_active = 'false' via D1 pricing_config
+  db.pricingConfig.set('lifetime_intro_active', 'false');
+
+  const p2 = await handleRequest(
+    new Request('https://api.example.com/api/pricing', {
+      headers: { Origin: STAGING_ORIGIN },
+    }),
+    env
+  );
+  const p2Json = (await p2.json()) as {
+    ok: true;
+    data: { lifetime: { amountCents: number; introActive: boolean } };
+  };
+  assert.equal(p2Json.data.lifetime.amountCents, 9000);
+  assert.equal(p2Json.data.lifetime.introActive, false);
+
+  // Existing $65 Customer A retains Lifetime Pro permanently
+  const entA = await handleRequest(
+    new Request('https://api.example.com/api/entitlement', {
+      headers: { Origin: STAGING_ORIGIN, Authorization: `Bearer ${tokenA}` },
+    }),
+    env,
+    { jwksOverride: jwks, nowSeconds: now + 100 }
+  );
+  const entAJson = (await entA.json()) as {
+    ok: true;
+    data: { plan: string; licenceType: string; status: string };
+  };
+  assert.equal(entAJson.data.plan, 'pro');
+  assert.equal(entAJson.data.licenceType, 'lifetime');
+  assert.equal(entAJson.data.status, 'active');
+
+  // New Customer B must pay $90 (9000 cents)
+  const tokenB = makeAuthToken(privateKey, 'uid-std-b', now);
+  const orderB = await handleRequest(
+    new Request('https://api.example.com/api/checkout/order', {
+      method: 'POST',
+      headers: { Origin: STAGING_ORIGIN, Authorization: `Bearer ${tokenB}` },
+    }),
+    env,
+    { jwksOverride: jwks, nowSeconds: now, fetchFn: mockFetch }
+  );
+  assert.equal(orderB.status, 200);
+  assert.equal(lastOrderAmount, 9000);
+});
+
+test('rejects expired unpaid checkout sessions but honors already-captured payments', async () => {
+  resetRateLimitForTests();
+  const db = new InMemoryD1Database();
+  const env = createEnv(db);
+  const { privateKey, jwks } = createTestRsaKeys();
+  const now = 1_760_000_000;
+  const token = makeAuthToken(privateKey, 'uid-exp-chk', now);
+
+  let paymentStatus = 'authorized'; // unpaid / not captured
+  const mockFetch: FetchLike = async (input) => {
+    const url = String(input);
+    if (url.endsWith('/orders')) {
+      return new Response(JSON.stringify({ id: 'order_exp_1', amount: 6500, currency: 'USD' }), {
+        status: 200,
+      });
+    }
+    if (url.endsWith('/payments/pay_exp_1')) {
+      return new Response(
+        JSON.stringify({
+          id: 'pay_exp_1',
+          order_id: 'order_exp_1',
+          amount: 6500,
+          currency: 'USD',
+          status: paymentStatus,
+        }),
+        { status: 200 }
+      );
+    }
+    return new Response('{}', { status: 404 });
+  };
+
+  await handleRequest(
+    new Request('https://api.example.com/api/checkout/order', {
+      method: 'POST',
+      headers: { Origin: STAGING_ORIGIN, Authorization: `Bearer ${token}` },
+    }),
+    env,
+    { jwksOverride: jwks, nowSeconds: now, fetchFn: mockFetch }
+  );
+
+  // Advance past 30-minute checkout session TTL
+  const expiredNow = now + 31 * 60;
+  const sig = await computeHmacSha256Hex('order_exp_1|pay_exp_1', KEY_SECRET);
+
+  // Unpaid expired session -> 400 CHECKOUT_SESSION_EXPIRED
+  const unpaidRes = await handleRequest(
+    new Request('https://api.example.com/api/checkout/verify', {
+      method: 'POST',
+      headers: {
+        Origin: STAGING_ORIGIN,
+        Authorization: `Bearer ${token}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({
+        planType: 'lifetime',
+        orderId: 'order_exp_1',
+        paymentId: 'pay_exp_1',
+        signature: sig,
+      }),
+    }),
+    env,
+    { jwksOverride: jwks, nowSeconds: expiredNow, fetchFn: mockFetch }
+  );
+  assert.equal(unpaidRes.status, 400);
+  const unpaidJson = (await unpaidRes.json()) as { ok: false; error: { code: string } };
+  assert.equal(unpaidJson.error.code, 'CHECKOUT_SESSION_EXPIRED');
+
+  // If payment WAS captured by Razorpay, never silently reject it
+  paymentStatus = 'captured';
+  const capturedRes = await handleRequest(
+    new Request('https://api.example.com/api/checkout/verify', {
+      method: 'POST',
+      headers: {
+        Origin: STAGING_ORIGIN,
+        Authorization: `Bearer ${token}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({
+        planType: 'lifetime',
+        orderId: 'order_exp_1',
+        paymentId: 'pay_exp_1',
+        signature: sig,
+      }),
+    }),
+    env,
+    { jwksOverride: jwks, nowSeconds: expiredNow, fetchFn: mockFetch }
+  );
+  assert.equal(capturedRes.status, 200);
+});
+
+test('Yearly $49 subscription: Plan validation, creation, verification, renewal, cancellation, and expiry', async () => {
+  resetRateLimitForTests();
+  const db = new InMemoryD1Database();
+  const env = createEnv(db);
+  const { privateKey, jwks } = createTestRsaKeys();
+  const now = 1_760_000_000;
+  const token = makeAuthToken(privateKey, 'uid-yearly', now);
+
+  // 1. Mismatched Razorpay Plan (INR instead of USD) -> 502 INVALID_RAZORPAY_PLAN
+  const badPlanFetch: FetchLike = async () =>
+    new Response(
+      JSON.stringify({
+        id: 'plan_test_yearly_49usd',
+        period: 'yearly',
+        item: { amount: 4900, currency: 'INR' },
+      }),
+      { status: 200 }
+    );
+  const badPlanRes = await handleRequest(
+    new Request('https://api.example.com/api/checkout/subscription', {
+      method: 'POST',
+      headers: {
+        Origin: STAGING_ORIGIN,
+        Authorization: `Bearer ${token}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({ planType: 'yearly' }),
+    }),
+    env,
+    { jwksOverride: jwks, nowSeconds: now, fetchFn: badPlanFetch }
+  );
+  assert.equal(badPlanRes.status, 502);
+
+  // 2. Valid $49 USD Yearly subscription flow
+  const year1End = now + 365 * 86400;
+  const year2End = now + 730 * 86400;
+  let cancelCalled = false;
+
+  const yearlyFetch: FetchLike = async (input, init) => {
+    const url = String(input);
+    if (url.endsWith('/plans/plan_test_yearly_49usd')) {
+      return new Response(
+        JSON.stringify({
+          id: 'plan_test_yearly_49usd',
+          period: 'yearly',
+          item: { amount: 4900, currency: 'USD' },
+        }),
+        { status: 200 }
+      );
+    }
+    if (url.endsWith('/subscriptions')) {
+      const body = JSON.parse(String(init?.body)) as { total_count: number };
+      assert.equal(body.total_count, 100);
+      return new Response(JSON.stringify({ id: 'sub_y_1' }), { status: 200 });
+    }
+    if (url.endsWith('/payments/pay_y_1')) {
+      return new Response(
+        JSON.stringify({ id: 'pay_y_1', amount: 4900, currency: 'USD', status: 'captured' }),
+        { status: 200 }
+      );
+    }
+    if (url.endsWith('/subscriptions/sub_y_1')) {
+      return new Response(
+        JSON.stringify({ id: 'sub_y_1', status: 'active', current_end: year1End }),
+        { status: 200 }
+      );
+    }
+    if (url.endsWith('/subscriptions/sub_y_1/cancel')) {
+      cancelCalled = true;
+      return new Response(JSON.stringify({ id: 'sub_y_1', status: 'cancelled' }), { status: 200 });
+    }
+    return new Response('{}', { status: 404 });
+  };
+
+  const subRes = await handleRequest(
+    new Request('https://api.example.com/api/checkout/subscription', {
+      method: 'POST',
+      headers: {
+        Origin: STAGING_ORIGIN,
+        Authorization: `Bearer ${token}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({ planType: 'yearly' }),
+    }),
+    env,
+    { jwksOverride: jwks, nowSeconds: now, fetchFn: yearlyFetch }
+  );
+  assert.equal(subRes.status, 200);
+
+  const ySig = await computeHmacSha256Hex('pay_y_1|sub_y_1', KEY_SECRET);
+  const verRes = await handleRequest(
+    new Request('https://api.example.com/api/checkout/verify', {
+      method: 'POST',
+      headers: {
+        Origin: STAGING_ORIGIN,
+        Authorization: `Bearer ${token}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({
+        planType: 'yearly',
+        subscriptionId: 'sub_y_1',
+        paymentId: 'pay_y_1',
+        signature: ySig,
+      }),
+    }),
+    env,
+    { jwksOverride: jwks, nowSeconds: now, fetchFn: yearlyFetch }
+  );
+  assert.equal(verRes.status, 200);
+  const verJson = (await verRes.json()) as {
+    ok: true;
+    data: { plan: string; licenceType: string; status: string };
+  };
+  assert.equal(verJson.data.plan, 'pro');
+  assert.equal(verJson.data.licenceType, 'yearly');
+
+  // 3. Yearly renewal webhook extends expiresAt
+  const renewRaw = JSON.stringify({
+    event: 'subscription.charged',
+    payload: {
+      subscription: { entity: { id: 'sub_y_1', current_end: year2End } },
+      payment: { entity: { id: 'pay_y_2', amount: 4900, currency: 'USD' } },
+    },
+  });
+  const renewSig = await computeHmacSha256Hex(renewRaw, WEBHOOK_SECRET);
+  const renewRes = await handleRequest(
+    new Request('https://api.example.com/api/webhooks/razorpay', {
+      method: 'POST',
+      headers: {
+        'X-Razorpay-Signature': renewSig,
+        'x-razorpay-event-id': 'evt_y_renew',
+        'Content-Type': 'application/json',
+      },
+      body: renewRaw,
+    }),
+    env
+  );
+  assert.equal(renewRes.status, 200);
+
+  // 4. Cancel Yearly subscription preserves Pro until year2End, then expires after year2End
+  const cancelRes = await handleRequest(
+    new Request('https://api.example.com/api/subscription/cancel', {
+      method: 'POST',
+      headers: { Origin: STAGING_ORIGIN, Authorization: `Bearer ${token}` },
+    }),
+    env,
+    { jwksOverride: jwks, nowSeconds: now, fetchFn: yearlyFetch }
+  );
+  assert.equal(cancelRes.status, 200);
+  assert.equal(cancelCalled, true);
+
+  const freshToken = makeAuthToken(privateKey, 'uid-yearly', year2End);
+  const expiredCheck = await handleRequest(
+    new Request('https://api.example.com/api/entitlement', {
+      headers: { Origin: STAGING_ORIGIN, Authorization: `Bearer ${freshToken}` },
+    }),
+    env,
+    { jwksOverride: jwks, nowSeconds: year2End + 60 }
+  );
+  const expiredJson = (await expiredCheck.json()) as {
+    ok: true;
+    data: { plan: string; status: string };
+  };
+  assert.equal(expiredJson.data.plan, 'free');
+  assert.equal(expiredJson.data.status, 'expired');
+});
+
+test('Lifetime upgrade auto-cancels prior Monthly/Yearly subscription safely and handles disputes + webhook rate-limit exemption', async () => {
+  resetRateLimitForTests();
+  const db = new InMemoryD1Database();
+  const env = createEnv(db);
+  const { privateKey, jwks } = createTestRsaKeys();
+  const now = 1_760_000_000;
+
+  // Test both Monthly -> Lifetime (cancel succeeds) and Yearly -> Lifetime (cancel fails safely)
+  for (const subType of ['monthly', 'yearly'] as const) {
+    const token = makeAuthToken(privateKey, `uid-upg-${subType}`, now);
+    const subId = `sub_upg_${subType}`;
+    const ordId = `ord_upg_${subType}`;
+    const subPayId = `pay_sub_${subType}`;
+    const ltPayId = `pay_lt_${subType}`;
+    const planId = subType === 'monthly' ? 'plan_test_monthly_8usd' : 'plan_test_yearly_49usd';
+    const subAmount = subType === 'monthly' ? 800 : 4900;
+    const cancelledSubs: string[] = [];
+
+    const mockFetch: FetchLike = async (input) => {
+      const url = String(input);
+      if (url.endsWith(`/plans/${planId}`)) {
+        return new Response(
+          JSON.stringify({ id: planId, period: subType, item: { amount: subAmount, currency: 'USD' } }),
+          { status: 200 }
+        );
+      }
+      if (url.endsWith('/subscriptions')) {
+        return new Response(JSON.stringify({ id: subId }), { status: 200 });
+      }
+      if (url.endsWith(`/payments/${subPayId}`)) {
+        return new Response(
+          JSON.stringify({ id: subPayId, amount: subAmount, currency: 'USD', status: 'captured' }),
+          { status: 200 }
+        );
+      }
+      if (url.endsWith(`/subscriptions/${subId}`)) {
+        return new Response(
+          JSON.stringify({ id: subId, status: 'active', current_end: now + 30 * 86400 }),
+          { status: 200 }
+        );
+      }
+      if (url.endsWith('/orders')) {
+        return new Response(JSON.stringify({ id: ordId, amount: 6500, currency: 'USD' }), {
+          status: 200,
+        });
+      }
+      if (url.endsWith(`/payments/${ltPayId}`)) {
+        return new Response(
+          JSON.stringify({
+            id: ltPayId,
+            order_id: ordId,
+            amount: 6500,
+            currency: 'USD',
+            status: 'captured',
+          }),
+          { status: 200 }
+        );
+      }
+      if (url.endsWith(`/subscriptions/${subId}/cancel`)) {
+        if (subType === 'yearly') {
+          return new Response(JSON.stringify({ error: { description: 'Simulated API failure' } }), {
+            status: 500,
+          });
+        }
+        cancelledSubs.push(subId);
+        return new Response(JSON.stringify({ id: subId, status: 'cancelled' }), { status: 200 });
+      }
+      return new Response('{}', { status: 404 });
+    };
+
+    // Start & verify subscription
+    await handleRequest(
+      new Request('https://api.example.com/api/checkout/subscription', {
+        method: 'POST',
+        headers: {
+          Origin: STAGING_ORIGIN,
+          Authorization: `Bearer ${token}`,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({ planType: subType }),
+      }),
+      env,
+      { jwksOverride: jwks, nowSeconds: now, fetchFn: mockFetch }
+    );
+    const sSig = await computeHmacSha256Hex(`${subPayId}|${subId}`, KEY_SECRET);
+    await handleRequest(
+      new Request('https://api.example.com/api/checkout/verify', {
+        method: 'POST',
+        headers: {
+          Origin: STAGING_ORIGIN,
+          Authorization: `Bearer ${token}`,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          planType: subType,
+          subscriptionId: subId,
+          paymentId: subPayId,
+          signature: sSig,
+        }),
+      }),
+      env,
+      { jwksOverride: jwks, nowSeconds: now, fetchFn: mockFetch }
+    );
+
+    // Upgrade to Lifetime
+    await handleRequest(
+      new Request('https://api.example.com/api/checkout/order', {
+        method: 'POST',
+        headers: { Origin: STAGING_ORIGIN, Authorization: `Bearer ${token}` },
+      }),
+      env,
+      { jwksOverride: jwks, nowSeconds: now, fetchFn: mockFetch }
+    );
+    const lSig = await computeHmacSha256Hex(`${ordId}|${ltPayId}`, KEY_SECRET);
+    const upgRes = await handleRequest(
+      new Request('https://api.example.com/api/checkout/verify', {
+        method: 'POST',
+        headers: {
+          Origin: STAGING_ORIGIN,
+          Authorization: `Bearer ${token}`,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          planType: 'lifetime',
+          orderId: ordId,
+          paymentId: ltPayId,
+          signature: lSig,
+        }),
+      }),
+      env,
+      { jwksOverride: jwks, nowSeconds: now, fetchFn: mockFetch }
+    );
+    assert.equal(upgRes.status, 200);
+    const upgJson = (await upgRes.json()) as {
+      ok: true;
+      data: { plan: string; licenceType: string };
+    };
+    assert.equal(upgJson.data.plan, 'pro');
+    assert.equal(upgJson.data.licenceType, 'lifetime');
+    if (subType === 'monthly') {
+      assert.deepEqual(cancelledSubs, [subId]);
+    }
+  }
+
+  // Dispute lifecycle: created -> keeps Pro, won -> restores captured, lost -> revokes Pro
+  const sendWh = async (eventId: string, payloadObj: unknown) => {
+    const raw = JSON.stringify(payloadObj);
+    const sig = await computeHmacSha256Hex(raw, WEBHOOK_SECRET);
+    return handleRequest(
+      new Request('https://api.example.com/api/webhooks/razorpay', {
+        method: 'POST',
+        headers: {
+          'X-Razorpay-Signature': sig,
+          'x-razorpay-event-id': eventId,
+          'Content-Type': 'application/json',
+        },
+        body: raw,
+      }),
+      env
+    );
+  };
+
+  await sendWh('evt_disp_created', {
+    event: 'payment.dispute.created',
+    payload: { payment: { entity: { id: 'pay_lt_monthly' } } },
+  });
+  const entDuringDispute = await resolveUserEntitlement(env.DB, {
+    uid: 'uid-upg-monthly',
+    email: 'uid-upg-monthly@example.com',
+    emailVerified: true,
+  });
+  assert.equal(entDuringDispute.plan, 'pro');
+
+  await sendWh('evt_disp_won', {
+    event: 'payment.dispute.won',
+    payload: { payment: { entity: { id: 'pay_lt_monthly' } } },
+  });
+  const entAfterWin = await resolveUserEntitlement(env.DB, {
+    uid: 'uid-upg-monthly',
+    email: 'uid-upg-monthly@example.com',
+    emailVerified: true,
+  });
+  assert.equal(entAfterWin.plan, 'pro');
+
+  await sendWh('evt_disp_lost', {
+    event: 'payment.dispute.lost',
+    payload: { payment: { entity: { id: 'pay_lt_monthly' } } },
+  });
+  const entAfterLoss = await resolveUserEntitlement(env.DB, {
+    uid: 'uid-upg-monthly',
+    email: 'uid-upg-monthly@example.com',
+    emailVerified: true,
+  });
+  assert.equal(entAfterLoss.plan, 'free');
+  assert.equal(entAfterLoss.status, 'expired');
+
+  // Webhook exemption from 60 req/min IP rate limiter (send 65 requests, none return 429)
+  for (let i = 0; i < 65; i++) {
+    const r = await sendWh(`evt_burst_${i}`, { event: 'ping' });
+    assert.notEqual(r.status, 429);
+  }
 });

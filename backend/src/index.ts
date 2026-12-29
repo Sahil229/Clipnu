@@ -15,6 +15,8 @@ import {
   createExtensionAuthCode,
   exchangeExtensionAuthCode,
   EXTENSION_TOKEN_PREFIX,
+  getProDeviceStatus,
+  releaseProDeviceBinding,
   revokeAllUserExtensionSessions,
   revokeExtensionSession,
   verifyExtensionSessionToken,
@@ -22,13 +24,14 @@ import {
 import {
   cancelUserSubscription,
   createLifetimeOrderCheckout,
-  createMonthlySubscriptionCheckout,
+  createSubscriptionCheckout,
   FetchLike,
+  getPublicPricing,
   PaymentError,
   processRazorpayWebhook,
   verifyCheckoutPayment,
 } from './razorpay.js';
-import { Env } from './types.js';
+import { CheckoutPlanType, Env, SubscriptionPlanType } from './types.js';
 
 const RATE_LIMIT_WINDOW_MS = 60_000;
 const RATE_LIMIT_MAX_REQUESTS = 60;
@@ -146,15 +149,32 @@ export async function handleRequest(
     return new Response(null, { status: 204, headers: corsHeaders });
   }
 
-  const clientIp = request.headers.get('CF-Connecting-IP') || 'local';
-  const rate = checkRateLimit(clientIp);
-  if (!rate.allowed) {
-    return jsonResponse(
-      { ok: false, error: { code: 'RATE_LIMITED', message: 'Too many requests' } },
-      429,
-      corsHeaders,
-      { 'Retry-After': String(rate.retryAfterSec) }
-    );
+  const isWebhookRoute = request.method === 'POST' && url.pathname === '/api/webhooks/razorpay';
+  if (!isWebhookRoute) {
+    const clientIp = request.headers.get('CF-Connecting-IP') || 'local';
+    const rate = checkRateLimit(clientIp);
+    if (!rate.allowed) {
+      return jsonResponse(
+        { ok: false, error: { code: 'RATE_LIMITED', message: 'Too many requests' } },
+        429,
+        corsHeaders,
+        { 'Retry-After': String(rate.retryAfterSec) }
+      );
+    }
+  }
+
+  if (request.method === 'GET' && url.pathname === '/api/pricing') {
+    try {
+      const pricing = await getPublicPricing(env.DB, env);
+      return jsonResponse({ ok: true, data: pricing }, 200, corsHeaders);
+    } catch (err) {
+      console.error('Pricing lookup error:', err);
+      return jsonResponse(
+        { ok: false, error: { code: 'INTERNAL_ERROR', message: 'Failed to load pricing' } },
+        500,
+        corsHeaders
+      );
+    }
   }
 
   if (request.method === 'GET' && url.pathname === '/api/health') {
@@ -332,7 +352,11 @@ export async function handleRequest(
 
   if (request.method === 'POST' && url.pathname === '/api/auth/extension/exchange') {
     try {
-      const body = (await request.json().catch(() => null)) as { code?: string } | null;
+      const body = (await request.json().catch(() => null)) as {
+        code?: string;
+        deviceId?: string;
+        deviceLabel?: string;
+      } | null;
       if (!body || typeof body.code !== 'string' || !body.code.trim()) {
         return jsonResponse(
           { ok: false, error: { code: 'INVALID_PAYLOAD', message: 'Connection code is required' } },
@@ -342,8 +366,11 @@ export async function handleRequest(
       }
       const nowMs = options?.nowSeconds ? options.nowSeconds * 1000 : Date.now();
       const extensionId = extractExtensionIdFromOrigin(origin);
-      const exchanged = await exchangeExtensionAuthCode(env.DB, body.code, extensionId, nowMs);
-      const entitlement = await resolveUserEntitlement(env.DB, exchanged.verifiedUser);
+      const exchanged = await exchangeExtensionAuthCode(env.DB, body.code, extensionId, nowMs, {
+        deviceId: body.deviceId,
+        deviceLabel: body.deviceLabel,
+      });
+      const entitlement = await resolveUserEntitlement(env.DB, exchanged.verifiedUser, nowMs);
       return jsonResponse(
         {
           ok: true,
@@ -359,7 +386,14 @@ export async function handleRequest(
     } catch (err) {
       if (err instanceof AuthError) {
         return jsonResponse(
-          { ok: false, error: { code: err.code, message: err.message } },
+          {
+            ok: false,
+            error: {
+              code: err.code,
+              message: err.message,
+              ...(err.details ? { details: err.details } : {}),
+            },
+          },
           err.status,
           corsHeaders
         );
@@ -445,12 +479,83 @@ export async function handleRequest(
     }
   }
 
+  if (request.method === 'GET' && url.pathname === '/api/auth/device') {
+    try {
+      const token = extractBearerToken(request.headers.get('Authorization'));
+      const verifiedUser = await verifyFirebaseIdToken(token, env.FIREBASE_PROJECT_ID, options);
+      const user = await findOrCreateUser(env.DB, verifiedUser);
+      const status = await getProDeviceStatus(env.DB, user.id);
+      return jsonResponse({ ok: true, data: status }, 200, corsHeaders);
+    } catch (err) {
+      if (err instanceof AuthError) {
+        return jsonResponse(
+          { ok: false, error: { code: err.code, message: err.message } },
+          err.status,
+          corsHeaders
+        );
+      }
+      console.error('Device status error:', err);
+      return jsonResponse(
+        { ok: false, error: { code: 'INTERNAL_ERROR', message: 'Failed to load device status' } },
+        500,
+        corsHeaders
+      );
+    }
+  }
+
+  if (request.method === 'POST' && url.pathname === '/api/auth/device/release') {
+    try {
+      const token = extractBearerToken(request.headers.get('Authorization'));
+      const verifiedUser = await verifyFirebaseIdToken(token, env.FIREBASE_PROJECT_ID, options);
+      const nowSec = options?.nowSeconds ?? Math.floor(Date.now() / 1000);
+      if (typeof verifiedUser.authTime === 'number' && nowSec - verifiedUser.authTime > 24 * 3600) {
+        return jsonResponse(
+          {
+            ok: false,
+            error: {
+              code: 'REAUTH_REQUIRED',
+              message: 'Please sign in again before releasing your registered Pro device.',
+            },
+          },
+          401,
+          corsHeaders
+        );
+      }
+      const user = await findOrCreateUser(env.DB, verifiedUser);
+      const result = await releaseProDeviceBinding(env.DB, user.id, nowSec * 1000);
+      return jsonResponse({ ok: true, data: result }, 200, corsHeaders);
+    } catch (err) {
+      if (err instanceof AuthError) {
+        return jsonResponse(
+          { ok: false, error: { code: err.code, message: err.message } },
+          err.status,
+          corsHeaders
+        );
+      }
+      console.error('Device release error:', err);
+      return jsonResponse(
+        { ok: false, error: { code: 'INTERNAL_ERROR', message: 'Failed to release Pro device' } },
+        500,
+        corsHeaders
+      );
+    }
+  }
+
   if (request.method === 'POST' && url.pathname === '/api/webhooks/razorpay') {
     try {
       const rawBody = await request.text();
       const signature = request.headers.get('X-Razorpay-Signature');
       const eventId = request.headers.get('x-razorpay-event-id');
-      const result = await processRazorpayWebhook(env.DB, env, rawBody, signature, eventId);
+      const nowMs = options?.nowSeconds ? options.nowSeconds * 1000 : Date.now();
+      const result = await processRazorpayWebhook(
+        env.DB,
+        env,
+        rawBody,
+        signature,
+        eventId,
+        options?.fetchFn,
+        nowMs
+      );
       return jsonResponse({ ok: true, data: result }, 200, corsHeaders);
     } catch (err) {
       if (err instanceof PaymentError) {
@@ -480,30 +585,57 @@ export async function handleRequest(
       const token = extractBearerToken(request.headers.get('Authorization'));
       const verifiedUser = await verifyFirebaseIdToken(token, env.FIREBASE_PROJECT_ID, options);
 
+      const nowMs = options?.nowSeconds ? options.nowSeconds * 1000 : Date.now();
+
       if (url.pathname === '/api/checkout/order') {
-        const order = await createLifetimeOrderCheckout(env.DB, env, verifiedUser, options?.fetchFn);
+        const order = await createLifetimeOrderCheckout(
+          env.DB,
+          env,
+          verifiedUser,
+          options?.fetchFn,
+          nowMs
+        );
         return jsonResponse({ ok: true, data: order }, 200, corsHeaders);
       }
 
       if (url.pathname === '/api/checkout/subscription') {
-        const sub = await createMonthlySubscriptionCheckout(
+        const body = (await request.json().catch(() => null)) as {
+          planType?: string;
+        } | null;
+        let subPlanType: SubscriptionPlanType = 'monthly';
+        if (body && body.planType !== undefined) {
+          if (body.planType !== 'monthly' && body.planType !== 'yearly') {
+            return jsonResponse(
+              { ok: false, error: { code: 'INVALID_PAYLOAD', message: 'Invalid subscription planType' } },
+              400,
+              corsHeaders
+            );
+          }
+          subPlanType = body.planType;
+        }
+        const sub = await createSubscriptionCheckout(
           env.DB,
           env,
           verifiedUser,
-          options?.fetchFn
+          subPlanType,
+          options?.fetchFn,
+          nowMs
         );
         return jsonResponse({ ok: true, data: sub }, 200, corsHeaders);
       }
 
       if (url.pathname === '/api/checkout/verify') {
         const body = (await request.json().catch(() => null)) as {
-          planType?: 'lifetime' | 'monthly';
+          planType?: CheckoutPlanType;
           paymentId?: string;
           orderId?: string;
           subscriptionId?: string;
           signature?: string;
         } | null;
-        if (!body || (body.planType !== 'lifetime' && body.planType !== 'monthly')) {
+        if (
+          !body ||
+          (body.planType !== 'lifetime' && body.planType !== 'monthly' && body.planType !== 'yearly')
+        ) {
           return jsonResponse(
             { ok: false, error: { code: 'INVALID_PAYLOAD', message: 'Invalid verification payload' } },
             400,
@@ -521,12 +653,19 @@ export async function handleRequest(
             subscriptionId: body.subscriptionId,
             signature: body.signature || '',
           },
-          options?.fetchFn
+          options?.fetchFn,
+          nowMs
         );
         return jsonResponse({ ok: true, data: entitlement }, 200, corsHeaders);
       }
 
-      const cancelled = await cancelUserSubscription(env.DB, env, verifiedUser, options?.fetchFn);
+      const cancelled = await cancelUserSubscription(
+        env.DB,
+        env,
+        verifiedUser,
+        options?.fetchFn,
+        nowMs
+      );
       return jsonResponse({ ok: true, data: cancelled }, 200, corsHeaders);
     } catch (err) {
       if (err instanceof AuthError || err instanceof PaymentError) {

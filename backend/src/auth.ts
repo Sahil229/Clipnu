@@ -20,11 +20,13 @@ let jwksCache: JwksCache | null = null;
 export class AuthError extends Error {
   public readonly code: string;
   public readonly status: number;
+  public readonly details?: Record<string, unknown>;
 
-  constructor(code: string, message: string, status = 401) {
+  constructor(code: string, message: string, status = 401, details?: Record<string, unknown>) {
     super(message);
     this.code = code;
     this.status = status;
+    this.details = details;
   }
 }
 
@@ -182,5 +184,6 @@ export async function verifyFirebaseIdToken(
     uid: payload.sub,
     email: typeof payload.email === 'string' ? payload.email : null,
     emailVerified: payload.email_verified === true,
+    authTime: payload.auth_time,
   };
 }
