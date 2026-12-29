@@ -168,16 +168,11 @@ export function PricingSection({
     >
       <div className="mx-auto max-w-6xl px-4 sm:px-6">
         <div className="max-w-2xl">
-          <p className="font-mono text-xs uppercase tracking-[0.14em] text-lime">
-            Simple Pricing
-          </p>
-          <h2
-            id="pricing-heading"
-            className="mt-3 font-[family-name:var(--font-display)] text-3xl sm:text-4xl font-bold tracking-tight text-white"
-          >
+          <p className="ck-eyebrow">Simple Pricing</p>
+          <h2 id="pricing-heading" className="mt-3 ck-section-heading">
             Start free. Upgrade when you need more.
           </h2>
-          <p className="mt-3 text-base text-muted">
+          <p className="mt-3 ck-body">
             {showComparison
               ? "Choose a Clipki Pro billing option below, or compare Free vs Pro capabilities."
               : "Every Clipki Pro plan unlocks identical features — only the billing cadence differs."}
@@ -213,11 +208,11 @@ export function PricingSection({
               </h3>
 
               <div className="mt-5 flex items-baseline gap-2">
-                <span className="font-mono text-4xl font-bold tracking-tight text-white">
+                <span className="font-[family-name:var(--font-display)] text-4xl font-extrabold tracking-tight text-white">
                   {formatUsd(monthlyCents)}
                 </span>
-                <span className="font-mono text-sm text-muted">/month</span>
-                <span className="ml-1 font-mono text-sm text-muted line-through">
+                <span className="text-sm text-muted">/month</span>
+                <span className="ml-1 text-sm text-muted line-through">
                   {formatUsd(monthlyRefCents)}
                 </span>
               </div>
@@ -254,11 +249,11 @@ export function PricingSection({
               </h3>
 
               <div className="mt-5 flex items-baseline gap-2">
-                <span className="font-mono text-4xl font-bold tracking-tight text-white">
+                <span className="font-[family-name:var(--font-display)] text-4xl font-extrabold tracking-tight text-white">
                   {formatUsd(yearlyCents)}
                 </span>
-                <span className="font-mono text-sm text-muted">/year</span>
-                <span className="ml-1 font-mono text-sm text-muted line-through">
+                <span className="text-sm text-muted">/year</span>
+                <span className="ml-1 text-sm text-muted line-through">
                   {formatUsd(yearlyRefCents)}
                 </span>
               </div>
@@ -307,14 +302,14 @@ export function PricingSection({
                   />
                 ) : lifetimeCents !== null ? (
                   <>
-                    <span className="font-mono text-4xl font-bold tracking-tight text-lime">
+                    <span className="font-[family-name:var(--font-display)] text-4xl font-extrabold tracking-tight text-lime">
                       {formatUsd(lifetimeCents)}
                     </span>
-                    <span className="font-mono text-sm text-muted">
+                    <span className="text-sm text-muted">
                       One-time payment
                     </span>
                     {lifetimeIntroActive && (
-                      <span className="ml-1 font-mono text-sm text-muted line-through">
+                      <span className="ml-1 text-sm text-muted line-through">
                         {formatUsd(lifetimeStandardCents)}
                       </span>
                     )}
@@ -387,19 +382,19 @@ export function PricingSection({
                   <tr className="border-b border-line">
                     <th
                       scope="col"
-                      className="py-4 pr-4 font-mono text-xs font-medium uppercase tracking-[0.1em] text-muted"
+                      className="py-4 pr-4 text-xs font-semibold uppercase tracking-[0.08em] text-muted"
                     >
                       Features
                     </th>
                     <th
                       scope="col"
-                      className="w-36 px-4 py-4 text-center font-mono text-xs font-medium uppercase tracking-[0.1em] text-white"
+                      className="w-36 px-4 py-4 text-center text-xs font-semibold uppercase tracking-[0.08em] text-white"
                     >
                       Free
                     </th>
                     <th
                       scope="col"
-                      className="w-48 bg-lime/[0.04] px-4 py-4 text-center font-mono text-xs font-semibold uppercase tracking-[0.1em] text-lime"
+                      className="w-48 bg-lime/[0.04] px-4 py-4 text-center text-xs font-semibold uppercase tracking-[0.08em] text-lime"
                     >
                       Pro
                     </th>

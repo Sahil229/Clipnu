@@ -46,14 +46,12 @@ export default function WelcomePage() {
               <span>Extension Installed</span>
             </div>
 
-            <h1 className="mt-4 font-[family-name:var(--font-display)] text-3xl sm:text-5xl font-bold tracking-tight text-white">
-              Welcome to Clipki!
-            </h1>
+            <h1 className="mt-4 ck-page-title">Welcome to Clipki!</h1>
             <p className="mt-3 text-lg sm:text-xl text-white/90">
               Capture standout moments while you watch and turn them into
               shareable clips.
             </p>
-            <p className="mt-3 max-w-2xl text-sm sm:text-base text-muted">
+            <p className="mt-3 max-w-2xl ck-body">
               Your Free plan is ready to use right away—no account or payment
               required. Free includes{" "}
               <strong className="text-white">

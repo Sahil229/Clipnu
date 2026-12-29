@@ -2,6 +2,7 @@
 
 import * as React from "react";
 import Link from "next/link";
+import { ChevronDown } from "lucide-react";
 import { sendEmailVerification } from "firebase/auth";
 import { Navbar } from "@/components/sections/navbar";
 import { Footer } from "@/components/sections/footer";
@@ -25,37 +26,45 @@ import {
   getClipkiExtensionStatus,
 } from "@/lib/extension-bridge";
 
-function formatPlanStatusLabel(entitlement: {
+function formatPlanHeading(entitlement: {
   plan: "free" | "pro";
   licenceType: "none" | "monthly" | "yearly" | "lifetime";
-  status: "active" | "paused" | "past_due" | "cancelled" | "expired";
 }): string {
   if (entitlement.plan === "free") {
     return "Free";
   }
+  switch (entitlement.licenceType) {
+    case "lifetime":
+      return "Pro Lifetime";
+    case "yearly":
+      return "Pro Yearly";
+    case "monthly":
+      return "Pro Monthly";
+    default:
+      return "Pro";
+  }
+}
 
-  const planName =
-    entitlement.licenceType === "lifetime"
-      ? "Pro Lifetime"
-      : entitlement.licenceType === "yearly"
-        ? "Pro Yearly"
-        : entitlement.licenceType === "monthly"
-          ? "Pro Monthly"
-          : "Pro";
-
+function formatPlanStatusBadge(entitlement: {
+  plan: "free" | "pro";
+  status: "active" | "paused" | "past_due" | "cancelled" | "expired";
+}): { label: string; tone: "lime" | "warn" | "muted" } {
+  if (entitlement.plan === "free") {
+    return { label: "Active", tone: "muted" };
+  }
   switch (entitlement.status) {
     case "active":
-      return `${planName} — Active`;
+      return { label: "Active", tone: "lime" };
     case "cancelled":
-      return `${planName} — Active (Cancels at end of period)`;
+      return { label: "Cancels at end of period", tone: "warn" };
     case "past_due":
-      return `${planName} — Payment Past Due (Active through period)`;
+      return { label: "Payment past due", tone: "warn" };
     case "paused":
-      return `${planName} — Paused (Active through period)`;
+      return { label: "Paused", tone: "warn" };
     case "expired":
-      return `${planName} — Expired`;
+      return { label: "Expired", tone: "muted" };
     default:
-      return planName;
+      return { label: entitlement.status, tone: "muted" };
   }
 }
 
@@ -68,7 +77,7 @@ function formatBillingTypeLabel(
     case "yearly":
       return "Yearly";
     case "lifetime":
-      return "Lifetime (One-time payment)";
+      return "Lifetime";
     case "none":
     default:
       return "Free";
@@ -104,6 +113,7 @@ export default function AccountPage() {
   const [cancelNotice, setCancelNotice] = React.useState<string | null>(null);
   const [deviceStatus, setDeviceStatus] =
     React.useState<ProDeviceStatus | null>(null);
+  const [deviceDetailsOpen, setDeviceDetailsOpen] = React.useState(false);
   const [confirmReleaseDevice, setConfirmReleaseDevice] = React.useState(false);
   const [releaseBusy, setReleaseBusy] = React.useState(false);
 
@@ -133,6 +143,19 @@ export default function AccountPage() {
     };
   }, [user]);
 
+  const refreshExtensionStatus = React.useCallback(async () => {
+    try {
+      const status = await getClipkiExtensionStatus();
+      setExtInstalled(status.installed);
+      setExtConnected(status.connected);
+      setExtConnectedEmail(status.email);
+    } catch {
+      setExtInstalled(false);
+      setExtConnected(false);
+      setExtConnectedEmail(null);
+    }
+  }, []);
+
   const handleReleaseDevice = async () => {
     if (!user) return;
     setReleaseBusy(true);
@@ -157,19 +180,6 @@ export default function AccountPage() {
       setReleaseBusy(false);
     }
   };
-
-  const refreshExtensionStatus = React.useCallback(async () => {
-    try {
-      const status = await getClipkiExtensionStatus();
-      setExtInstalled(status.installed);
-      setExtConnected(status.connected);
-      setExtConnectedEmail(status.email);
-    } catch {
-      setExtInstalled(false);
-      setExtConnected(false);
-      setExtConnectedEmail(null);
-    }
-  }, []);
 
   React.useEffect(() => {
     let active = true;
@@ -310,6 +320,8 @@ export default function AccountPage() {
     }
   };
 
+  const planBadge = entitlement ? formatPlanStatusBadge(entitlement) : null;
+
   return (
     <>
       <Navbar />
@@ -317,19 +329,48 @@ export default function AccountPage() {
         id="main-content"
         className="flex flex-1 items-start justify-center px-4 pt-28 pb-20 sm:pt-36 sm:pb-24"
       >
-        <div className="w-full max-w-2xl rounded-[var(--ck-radius)] border border-line bg-surface p-6 sm:p-8 shadow-[0_20px_60px_rgba(0,0,0,0.45)]">
-          <p className="font-mono text-xs uppercase tracking-[0.14em] text-lime">
-            Account &amp; Plan
-          </p>
-          <h1 className="mt-2 font-[family-name:var(--font-display)] text-2xl sm:text-3xl font-bold tracking-tight text-white">
-            Your Clipki Account
-          </h1>
+        <div className="w-full max-w-2xl rounded-[var(--ck-radius)] border border-line bg-surface p-6 sm:p-10 shadow-[0_20px_60px_rgba(0,0,0,0.45)]">
+          <header className="pb-6 border-b border-line">
+            <p className="ck-eyebrow">Account</p>
+            <h1 className="mt-2 ck-page-title text-2xl sm:text-4xl">
+              Your Clipki Account
+            </h1>
+
+            {!loading && user && (
+              <div className="mt-4 flex flex-wrap items-center gap-2.5">
+                <span className="text-sm sm:text-base font-medium text-white break-all">
+                  {user.email || user.uid}
+                </span>
+                <span
+                  className={`rounded-full px-2.5 py-0.5 font-mono text-[11px] font-medium ${
+                    user.emailVerified
+                      ? "bg-lime/15 text-lime"
+                      : "bg-amber-500/15 text-amber-200"
+                  }`}
+                >
+                  {user.emailVerified ? "Verified" : "Unverified"}
+                </span>
+                {!user.emailVerified && (
+                  <button
+                    type="button"
+                    className="text-xs text-muted underline hover:text-white"
+                    onClick={handleResendVerification}
+                  >
+                    Resend verification
+                  </button>
+                )}
+                {verificationNotice && (
+                  <span className="text-xs text-lime">{verificationNotice}</span>
+                )}
+              </div>
+            )}
+          </header>
 
           {loading ? (
-            <p className="mt-6 text-sm text-muted">Checking session...</p>
+            <p className="pt-6 text-sm text-muted">Checking session...</p>
           ) : !user ? (
-            <div className="mt-6 space-y-4">
-              <p className="text-sm text-muted">
+            <div className="pt-6 space-y-4">
+              <p className="ck-supporting">
                 You are not signed in. Sign in to view your synced Clipki
                 account and plan status.
               </p>
@@ -338,59 +379,41 @@ export default function AccountPage() {
               </Button>
             </div>
           ) : (
-            <div className="mt-6 space-y-6">
-              <div className="rounded-lg border border-line bg-ink/60 p-4">
-                <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="divide-y divide-line">
+              {/* 1. Current Plan (Primary Focus) */}
+              <section aria-labelledby="account-plan-heading" className="py-7">
+                <div className="flex flex-wrap items-start justify-between gap-3">
                   <div>
-                    <p className="font-mono text-xs uppercase tracking-[0.1em] text-muted">
-                      Signed in as
-                    </p>
-                    <p className="mt-1 text-base font-medium text-white">
-                      {user.email || user.uid}
-                    </p>
-                  </div>
-                  <span
-                    className={`rounded-full px-2.5 py-1 font-mono text-xs ${
-                      user.emailVerified
-                        ? "bg-lime/15 text-lime"
-                        : "bg-amber-500/15 text-amber-200"
-                    }`}
-                  >
-                    {user.emailVerified ? "Email Verified" : "Unverified"}
-                  </span>
-                </div>
-
-                {!user.emailVerified && (
-                  <div className="mt-3 flex flex-wrap items-center gap-3 text-xs text-muted">
-                    <button
-                      type="button"
-                      className="underline hover:text-white"
-                      onClick={handleResendVerification}
-                    >
-                      Resend verification email
-                    </button>
-                    {verificationNotice && <span>{verificationNotice}</span>}
-                  </div>
-                )}
-              </div>
-
-              <div className="rounded-lg border border-line bg-ink/60 p-4">
-                <div className="flex items-center justify-between gap-3">
-                  <div>
-                    <p className="font-mono text-xs uppercase tracking-[0.1em] text-muted">
-                      Current Plan
-                    </p>
-                    <p className="mt-1 text-lg font-semibold text-white">
-                      {entitlementLoading
-                        ? "Verifying..."
-                        : entitlement
-                          ? formatPlanStatusLabel(entitlement)
-                          : "Unavailable"}
-                    </p>
+                    <p className="ck-eyebrow text-muted">Current Plan</p>
+                    <div className="mt-1.5 flex flex-wrap items-center gap-2.5">
+                      <h2
+                        id="account-plan-heading"
+                        className="font-[family-name:var(--font-display)] text-2xl sm:text-3xl font-bold tracking-tight text-white"
+                      >
+                        {entitlementLoading
+                          ? "Verifying..."
+                          : entitlement
+                            ? formatPlanHeading(entitlement)
+                            : "Unavailable"}
+                      </h2>
+                      {planBadge && !entitlementLoading && (
+                        <span
+                          className={`rounded-full px-2.5 py-0.5 font-mono text-[11px] font-medium ${
+                            planBadge.tone === "lime"
+                              ? "bg-lime/15 text-lime"
+                              : planBadge.tone === "warn"
+                                ? "bg-amber-500/15 text-amber-200"
+                                : "bg-white/10 text-muted"
+                          }`}
+                        >
+                          {planBadge.label}
+                        </span>
+                      )}
+                    </div>
                   </div>
                   <Button
                     type="button"
-                    variant="outline"
+                    variant="ghost"
                     size="sm"
                     disabled={entitlementLoading}
                     onClick={() => refreshEntitlement(true)}
@@ -400,66 +423,69 @@ export default function AccountPage() {
                 </div>
 
                 {entitlement && (
-                  <dl className="mt-4 grid grid-cols-1 gap-2 border-t border-line pt-3 text-xs sm:grid-cols-2">
+                  <dl className="mt-6 grid grid-cols-2 gap-x-6 gap-y-4 text-sm sm:grid-cols-4">
                     <div>
-                      <dt className="text-muted">Billing Type</dt>
-                      <dd className="font-mono text-white">
+                      <dt className="text-xs text-muted">Plan type</dt>
+                      <dd className="mt-1 font-medium text-white">
                         {formatBillingTypeLabel(entitlement.licenceType)}
                       </dd>
                     </div>
                     <div>
-                      <dt className="text-muted">Saved Clips</dt>
-                      <dd className="font-mono text-white">
-                        {entitlement.limits.savedClipsMax} clips
-                      </dd>
-                    </div>
-                    <div>
-                      <dt className="text-muted">Monthly Exports</dt>
-                      <dd className="font-mono text-white">
+                      <dt className="text-xs text-muted">Exports</dt>
+                      <dd className="mt-1 font-medium text-white">
                         {entitlement.limits.monthlyExportsMax === null
-                          ? "Unlimited exports"
-                          : `${entitlement.usage?.exportsUsed ?? 0} of ${entitlement.limits.monthlyExportsMax} exports used this month${
-                              typeof entitlement.usage?.exportsRemaining === "number"
-                                ? ` (${entitlement.usage.exportsRemaining} remaining)`
-                                : ""
-                            }`}
+                          ? "Unlimited"
+                          : `${entitlement.usage?.exportsUsed ?? 0} of ${entitlement.limits.monthlyExportsMax} this month`}
                       </dd>
                     </div>
                     <div>
-                      <dt className="text-muted">2K QHD &amp; Maximum Clarity</dt>
-                      <dd className="font-mono text-white">
+                      <dt className="text-xs text-muted">Saved clips</dt>
+                      <dd className="mt-1 font-medium text-white">
+                        {entitlement.limits.savedClipsMax}
+                      </dd>
+                    </div>
+                    <div>
+                      <dt className="text-xs text-muted">Pro features</dt>
+                      <dd className="mt-1 font-medium text-white">
                         {entitlement.features.remaster2k ? "Included" : "Pro only"}
                       </dd>
                     </div>
-                    {(entitlement.licenceType === "monthly" ||
-                      entitlement.licenceType === "yearly") &&
-                      entitlement.expiresAt && (
-                        <div className="sm:col-span-2">
-                          <dt className="text-muted">
-                            {entitlement.cancelAtCycleEnd ||
-                            entitlement.status === "cancelled"
-                              ? "Pro Access Paid Through"
-                              : "Next Billing / Renewal Date"}
-                          </dt>
-                          <dd className="font-mono text-white">
-                            {new Date(entitlement.expiresAt).toLocaleDateString(
-                              undefined,
-                              {
-                                year: "numeric",
-                                month: "short",
-                                day: "numeric",
-                              }
-                            )}
-                          </dd>
-                        </div>
-                      )}
                   </dl>
                 )}
 
                 {entitlement?.plan === "pro" &&
+                  entitlement.licenceType === "lifetime" && (
+                    <p className="mt-4 text-xs text-muted">
+                      One-time purchase. No recurring billing.
+                    </p>
+                  )}
+
+                {entitlement &&
+                  (entitlement.licenceType === "monthly" ||
+                    entitlement.licenceType === "yearly") &&
+                  entitlement.expiresAt && (
+                    <p className="mt-4 text-xs text-muted">
+                      {entitlement.cancelAtCycleEnd ||
+                      entitlement.status === "cancelled"
+                        ? "Pro access paid through "
+                        : "Next renewal date: "}
+                      <span className="font-medium text-white">
+                        {new Date(entitlement.expiresAt).toLocaleDateString(
+                          undefined,
+                          {
+                            year: "numeric",
+                            month: "short",
+                            day: "numeric",
+                          }
+                        )}
+                      </span>
+                    </p>
+                  )}
+
+                {entitlement?.plan === "pro" &&
                   (entitlement.licenceType === "monthly" ||
                     entitlement.licenceType === "yearly") && (
-                    <div className="mt-4 border-t border-line pt-3">
+                    <div className="mt-4">
                       {entitlement.cancelAtCycleEnd ||
                       entitlement.status === "cancelled" ? (
                         <p className="text-xs text-amber-200">
@@ -468,7 +494,7 @@ export default function AccountPage() {
                             ? "yearly"
                             : "monthly"}{" "}
                           subscription is set to cancel at the end of the
-                          current cycle.
+                          current billing period.
                         </p>
                       ) : confirmCancelSub ? (
                         <div className="flex flex-wrap items-center gap-2">
@@ -517,45 +543,75 @@ export default function AccountPage() {
                     </div>
                   )}
 
-                {entitlement?.plan === "pro" && entitlement.licenceType === "lifetime" && (
-                  <p className="mt-3 border-t border-line pt-3 text-xs text-lime">
-                    Lifetime Pro active — one-time purchase, no recurring billing.
-                  </p>
+                {entitlement && entitlement.plan === "free" && (
+                  <div className="mt-6 flex flex-wrap items-center gap-3">
+                    <PlanCheckoutButton
+                      planType="lifetime"
+                      label="Get Lifetime"
+                    />
+                    <Button asChild variant="outline" size="md">
+                      <Link href="/pricing#comparison">Compare Free vs Pro</Link>
+                    </Button>
+                  </div>
                 )}
 
                 {error && (
                   <p className="mt-3 text-xs text-red-300">
-                    Entitlement sync error: {error}
+                    Account sync error: {error}
                   </p>
                 )}
-              </div>
+              </section>
 
-              <div className="rounded-lg border border-line bg-ink/60 p-4">
+              {/* 2. Chrome Extension Connection */}
+              <section
+                aria-labelledby="account-extension-heading"
+                className="py-7"
+              >
                 <div className="flex flex-wrap items-center justify-between gap-3">
                   <div>
-                    <p className="font-mono text-xs uppercase tracking-[0.1em] text-muted">
-                      Chrome Extension
-                    </p>
+                    <div className="flex flex-wrap items-center gap-2.5">
+                      <h2
+                        id="account-extension-heading"
+                        className="ck-card-heading"
+                      >
+                        Chrome Extension
+                      </h2>
+                      {extInstalled === true && (
+                        <span
+                          className={`rounded-full px-2.5 py-0.5 font-mono text-[11px] font-medium ${
+                            extConnected
+                              ? "bg-lime/15 text-lime"
+                              : "bg-white/10 text-muted"
+                          }`}
+                        >
+                          {extConnected ? "Connected" : "Not Connected"}
+                        </span>
+                      )}
+                    </div>
                     <p className="mt-1 text-sm text-muted">
                       {extInstalled === true
                         ? extConnected
-                          ? `Connected as ${extConnectedEmail || user.email || "your Clipki account"}.`
-                          : "Clipki extension detected in this browser (not connected yet)."
+                          ? extConnectedEmail &&
+                            extConnectedEmail !== user.email
+                            ? `Connected as ${extConnectedEmail}`
+                            : "Ready to use with your Clipki account."
+                          : "Detected in this browser. Connect to sync your plan."
                         : extInstalled === false
                           ? "Clipki extension not detected in this browser."
                           : "Checking extension availability..."}
                     </p>
                   </div>
-                  {extInstalled === true && (
-                    <span
-                      className={`rounded-full px-2.5 py-1 font-mono text-xs ${
-                        extConnected
-                          ? "bg-lime/15 text-lime"
-                          : "bg-white/10 text-muted"
-                      }`}
+
+                  {extConnected && (
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="sm"
+                      disabled={bridgeBusy}
+                      onClick={() => void refreshExtensionStatus()}
                     >
-                      {extConnected ? "Connected" : "Not Connected"}
-                    </span>
+                      Refresh Status
+                    </Button>
                   )}
                 </div>
 
@@ -582,96 +638,16 @@ export default function AccountPage() {
                       type="button"
                       variant="outline"
                       size="sm"
-                      disabled={bridgeBusy}
-                      onClick={() => void refreshExtensionStatus()}
+                      disabled={bridgeBusy || !isApiConfigured()}
+                      onClick={handleDisconnectExtensions}
                     >
-                      Refresh Status
+                      Disconnect Extension
                     </Button>
                   )}
-                  <Button
-                    type="button"
-                    variant="outline"
-                    size="sm"
-                    disabled={bridgeBusy || !isApiConfigured()}
-                    onClick={handleDisconnectExtensions}
-                  >
-                    Disconnect Extensions
-                  </Button>
                 </div>
 
-                {(entitlement?.plan === "pro" || deviceStatus?.bound) && (
-                  <div className="mt-4 border-t border-line pt-4 space-y-3">
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                      <div>
-                        <p className="font-mono text-xs uppercase tracking-[0.1em] text-muted">
-                          Registered Pro Device (1 Active Device)
-                        </p>
-                        <p className="mt-1 text-xs text-muted">
-                          Pro access can be active on one device at a time.
-                          Release your current device before moving Pro to
-                          another device.
-                        </p>
-                        <p className="mt-1.5 text-xs text-white">
-                          {deviceStatus?.bound
-                            ? `${deviceStatus.deviceLabel || "Chrome Extension"} • Last active ${
-                                deviceStatus.lastActiveAt
-                                  ? new Date(deviceStatus.lastActiveAt).toLocaleDateString(undefined, {
-                                      year: "numeric",
-                                      month: "short",
-                                      day: "numeric",
-                                    })
-                                  : "recently"
-                              }`
-                            : "No active Pro device registered yet."}
-                        </p>
-                      </div>
-                    </div>
-
-                    {deviceStatus?.bound && (
-                      confirmReleaseDevice ? (
-                        <div className="rounded-md border border-amber-500/40 bg-amber-500/10 p-3 space-y-2">
-                          <p className="text-xs text-amber-100">
-                            Releasing this device will immediately disconnect Pro on{" "}
-                            <strong>{deviceStatus.deviceLabel || "the active Chrome installation"}</strong>{" "}
-                            so you can activate Pro on a new or reinstalled Chrome. Continue?
-                          </p>
-                          <div className="flex flex-wrap gap-2">
-                            <Button
-                              type="button"
-                              size="sm"
-                              disabled={releaseBusy}
-                              onClick={handleReleaseDevice}
-                            >
-                              {releaseBusy ? "Releasing..." : "Confirm Release Device"}
-                            </Button>
-                            <Button
-                              type="button"
-                              variant="outline"
-                              size="sm"
-                              disabled={releaseBusy}
-                              onClick={() => setConfirmReleaseDevice(false)}
-                            >
-                              Cancel
-                            </Button>
-                          </div>
-                        </div>
-                      ) : (
-                        <Button
-                          type="button"
-                          variant="outline"
-                          size="sm"
-                          disabled={releaseBusy || !isApiConfigured()}
-                          onClick={() => setConfirmReleaseDevice(true)}
-                        >
-                          Release / Transfer Device
-                        </Button>
-                      )
-                    )}
-                  </div>
-                )}
-
                 {bridgeConnectedSuccess && (
-                  <div className="mt-3 rounded-md border border-lime/35 bg-lime/10 p-3">
+                  <div className="mt-4 rounded-[var(--ck-radius)] border border-lime/35 bg-lime/10 p-3.5">
                     <p className="text-xs font-semibold text-lime">
                       Clipki Extension Connected
                     </p>
@@ -687,7 +663,7 @@ export default function AccountPage() {
                 )}
 
                 {bridgeCode && (
-                  <div className="mt-3 rounded-md border border-line bg-surface/80 p-3.5 space-y-2.5">
+                  <div className="mt-4 rounded-[var(--ck-radius)] border border-line bg-ink/50 p-4 space-y-2.5">
                     <div>
                       <p className="text-xs font-semibold text-white">
                         Can&apos;t connect automatically?
@@ -698,7 +674,7 @@ export default function AccountPage() {
                         connecting? → Enter connection code.
                       </p>
                     </div>
-                    <div className="flex flex-wrap items-center justify-between gap-2 rounded border border-line bg-ink/70 px-3 py-2">
+                    <div className="flex flex-wrap items-center justify-between gap-2 rounded border border-line bg-surface px-3 py-2">
                       <code className="break-all font-mono text-xs text-lime">
                         {bridgeCode}
                       </code>
@@ -716,39 +692,138 @@ export default function AccountPage() {
                     </p>
                   </div>
                 )}
-              </div>
+              </section>
 
-              <div className="space-y-4">
-                {entitlement && entitlement.plan === "free" && (
-                  <div className="rounded-lg border border-lime/40 bg-ink/60 p-4">
-                    <p className="font-mono text-xs uppercase tracking-[0.1em] text-lime">
-                      Upgrade to Clipki Pro
-                    </p>
-                    <p className="mt-1 text-sm text-muted">
-                      Unlock YouTube, Twitch &amp; Kick clipping, 50 saved
-                      clips, unlimited exports, 2K QHD &amp; Maximum Clarity,
-                      Moment Finder, AI Subtitles, trimming, and Batch ZIP
-                      export.
-                    </p>
-                    <div className="mt-4 flex flex-wrap items-center gap-3">
-                      <PlanCheckoutButton planType="lifetime" label="Get Lifetime" />
-                      <Button asChild variant="outline" size="md">
-                        <Link href="/pricing">Compare All Plans</Link>
-                      </Button>
-                    </div>
-                  </div>
-                )}
-
-                <div className="flex flex-wrap items-center gap-3">
-                  <Button
+              {/* 3. Collapsible Pro Device Details */}
+              {(entitlement?.plan === "pro" || deviceStatus?.bound) && (
+                <section aria-label="Pro device details" className="py-5">
+                  <button
                     type="button"
-                    variant="outline"
-                    size="md"
-                    onClick={() => signOut()}
+                    aria-expanded={deviceDetailsOpen}
+                    aria-controls="pro-device-details"
+                    onClick={() => setDeviceDetailsOpen((prev) => !prev)}
+                    className="flex w-full items-center justify-between gap-3 py-1 text-left text-sm font-medium text-white hover:text-lime transition-colors"
                   >
-                    Sign Out
-                  </Button>
-                </div>
+                    <span>Device details</span>
+                    <span className="inline-flex items-center gap-2 text-xs text-muted">
+                      <span>
+                        {deviceStatus?.bound ? "1 active" : "None active"}
+                      </span>
+                      <ChevronDown
+                        className={`h-4 w-4 transition-transform duration-200 ${
+                          deviceDetailsOpen ? "rotate-180" : ""
+                        }`}
+                        aria-hidden="true"
+                      />
+                    </span>
+                  </button>
+
+                  {deviceDetailsOpen && (
+                    <div
+                      id="pro-device-details"
+                      className="mt-4 space-y-4 text-sm"
+                    >
+                      <dl className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+                        <div>
+                          <dt className="text-xs text-muted">Active devices</dt>
+                          <dd className="mt-1 font-medium text-white">
+                            {deviceStatus?.bound ? "1 of 1" : "0 of 1"}
+                          </dd>
+                        </div>
+                        <div>
+                          <dt className="text-xs text-muted">
+                            Browser &amp; OS
+                          </dt>
+                          <dd className="mt-1 font-medium text-white">
+                            {deviceStatus?.bound
+                              ? deviceStatus.deviceLabel || "Chrome Extension"
+                              : "—"}
+                          </dd>
+                        </div>
+                        <div>
+                          <dt className="text-xs text-muted">Last active</dt>
+                          <dd className="mt-1 font-medium text-white">
+                            {deviceStatus?.bound && deviceStatus.lastActiveAt
+                              ? new Date(
+                                  deviceStatus.lastActiveAt
+                                ).toLocaleDateString(undefined, {
+                                  year: "numeric",
+                                  month: "short",
+                                  day: "numeric",
+                                })
+                              : "—"}
+                          </dd>
+                        </div>
+                      </dl>
+
+                      <p className="text-xs leading-relaxed text-muted">
+                        Pro access can be active on one device at a time.
+                        Release your current device before moving Pro to another
+                        device.
+                      </p>
+
+                      {deviceStatus?.bound &&
+                        (confirmReleaseDevice ? (
+                          <div className="rounded-[var(--ck-radius)] border border-amber-500/40 bg-amber-500/10 p-3.5 space-y-2.5">
+                            <p className="text-xs text-amber-100">
+                              Releasing this device will immediately disconnect
+                              Pro on{" "}
+                              <strong>
+                                {deviceStatus.deviceLabel ||
+                                  "the active Chrome installation"}
+                              </strong>{" "}
+                              so you can activate Pro on a new or reinstalled
+                              Chrome. Continue?
+                            </p>
+                            <div className="flex flex-wrap gap-2">
+                              <Button
+                                type="button"
+                                size="sm"
+                                disabled={releaseBusy}
+                                onClick={handleReleaseDevice}
+                              >
+                                {releaseBusy
+                                  ? "Releasing..."
+                                  : "Confirm Release Device"}
+                              </Button>
+                              <Button
+                                type="button"
+                                variant="outline"
+                                size="sm"
+                                disabled={releaseBusy}
+                                onClick={() => setConfirmReleaseDevice(false)}
+                              >
+                                Cancel
+                              </Button>
+                            </div>
+                          </div>
+                        ) : (
+                          <Button
+                            type="button"
+                            variant="outline"
+                            size="sm"
+                            disabled={releaseBusy || !isApiConfigured()}
+                            onClick={() => setConfirmReleaseDevice(true)}
+                          >
+                            Release / Transfer Device
+                          </Button>
+                        ))}
+                    </div>
+                  )}
+                </section>
+              )}
+
+              {/* 4. Sign Out (Secondary Footer Action) */}
+              <div className="pt-6 flex items-center justify-between gap-4">
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  onClick={() => signOut()}
+                  className="text-muted hover:text-white"
+                >
+                  Sign Out
+                </Button>
               </div>
             </div>
           )}

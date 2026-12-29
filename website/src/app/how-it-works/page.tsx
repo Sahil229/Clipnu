@@ -99,13 +99,9 @@ export default function HowItWorksPage() {
       <main id="main-content" className="flex-1 pt-28 pb-20 sm:pt-36 sm:pb-28">
         <div className="mx-auto max-w-5xl px-4 sm:px-6">
           <header className="max-w-3xl border-b border-line pb-10">
-            <span className="font-mono text-xs uppercase tracking-[0.14em] text-lime">
-              Capture → Create → Share
-            </span>
-            <h1 className="mt-3 font-[family-name:var(--font-display)] text-4xl sm:text-6xl font-extrabold leading-[0.98] tracking-[-0.035em] text-white">
-              How Clipki works.
-            </h1>
-            <p className="mt-4 text-base sm:text-lg leading-relaxed text-muted">
+            <span className="ck-eyebrow">Capture → Create → Share</span>
+            <h1 className="mt-3 ck-page-title">How Clipki works.</h1>
+            <p className="mt-4 ck-body">
               Clipki is a real-time video clipping tool—not another heavy video
               editor. Capture moments while watching live or recorded content,
               shape them for short-form, and export ready-to-share clips locally

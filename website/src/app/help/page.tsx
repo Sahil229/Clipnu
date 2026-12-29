@@ -139,13 +139,9 @@ export default function HelpPage() {
       <main id="main-content" className="flex-1 pt-28 pb-20 sm:pt-36 sm:pb-28">
         <div className="mx-auto max-w-4xl px-4 sm:px-6">
           <header className="border-b border-line pb-8">
-            <span className="font-mono text-xs uppercase tracking-[0.14em] text-lime">
-              Support
-            </span>
-            <h1 className="mt-3 font-[family-name:var(--font-display)] text-4xl sm:text-5xl font-extrabold tracking-[-0.03em] text-white">
-              Help &amp; Support
-            </h1>
-            <p className="mt-3 max-w-2xl text-base leading-relaxed text-muted">
+            <span className="ck-eyebrow">Support</span>
+            <h1 className="mt-3 ck-page-title">Help &amp; Support</h1>
+            <p className="mt-3 max-w-2xl ck-body">
               Plain-language answers to common questions about clipping, Free vs
               Pro, accounts, and troubleshooting.
             </p>
