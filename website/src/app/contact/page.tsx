@@ -61,23 +61,29 @@ export default function ContactPage() {
 
           <section
             aria-label="Direct contact"
-            className="mt-8 flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between border-t border-line pt-6 text-sm text-muted"
+            className="mt-8 space-y-4 border-t border-line pt-6 text-sm text-muted"
           >
-            <p>
-              Prefer email? Reach us at{" "}
-              <a
-                href={`mailto:${SUPPORT_EMAIL}`}
-                className="font-mono text-white hover:text-lime transition-colors ck-link-underline"
+            <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+              <p>
+                Prefer email? Reach us at{" "}
+                <a
+                  href={`mailto:${SUPPORT_EMAIL}`}
+                  className="font-mono text-white hover:text-lime transition-colors ck-link-underline"
+                >
+                  {SUPPORT_EMAIL}
+                </a>
+              </p>
+              <Link
+                href="/help"
+                className="font-mono text-xs uppercase tracking-[0.12em] text-lime ck-link-underline"
               >
-                {SUPPORT_EMAIL}
-              </a>
+                Visit Help &amp; FAQ →
+              </Link>
+            </div>
+            <p className="text-xs leading-relaxed text-muted/90">
+              Clipki is developed and operated by Layout Studio, an independent
+              digital product studio building useful digital products.
             </p>
-            <Link
-              href="/help"
-              className="font-mono text-xs uppercase tracking-[0.12em] text-lime ck-link-underline"
-            >
-              Visit Help &amp; FAQ →
-            </Link>
           </section>
         </div>
       </main>

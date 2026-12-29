@@ -9,6 +9,64 @@ import { ensureArchivoFontLoaded } from '../shared/archivoFont';
 import { computeResponsiveBrandingFit, formatBrandingHandle, getBrandingPreviewPositionStyle } from './brandingOverlay';
 import { calculateCropRect } from './renderMath';
 
+export interface AlignedSliceGeometryParams {
+  vW: number;
+  vH: number;
+  frame: FrameRegionSelection;
+  outW: number;
+  outH: number;
+  outX: number;
+  outY: number;
+  isDirectElement: boolean;
+}
+
+export function calculateAlignedSliceGeometry({
+  vW,
+  vH,
+  frame,
+  outW,
+  outH,
+  outX,
+  outY,
+  isDirectElement,
+}: AlignedSliceGeometryParams) {
+  let sx = frame.normalized.x * vW;
+  let sy = frame.normalized.y * vH;
+  let sw = frame.normalized.width * vW;
+  let sh = frame.normalized.height * vH;
+
+  if (!isDirectElement && frame.contentBounds && frame.viewport && frame.viewport.width > 0) {
+    const scaleX = vW / frame.viewport.width;
+    const scaleY = vH / frame.viewport.height;
+    const videoX = frame.contentBounds.left * scaleX;
+    const videoY = frame.contentBounds.top * scaleY;
+    const videoW = frame.contentBounds.width * scaleX;
+    const videoH = frame.contentBounds.height * scaleY;
+    sx = Math.max(0, videoX + frame.normalized.x * videoW);
+    sy = Math.max(0, videoY + frame.normalized.y * videoH);
+    sw = Math.min(vW - sx, frame.normalized.width * videoW);
+    sh = Math.min(vH - sy, frame.normalized.height * videoH);
+  }
+  if (sw <= 0 || sh <= 0 || outW <= 0 || outH <= 0) return null;
+
+  const userScale =
+    typeof frame.scale === 'number' && Number.isFinite(frame.scale)
+      ? Math.max(0.4, Math.min(3.0, frame.scale))
+      : 1.0;
+  const panX = frame.panOffset?.x || 0;
+  const panY = frame.panOffset?.y || 0;
+
+  const coverScale = Math.max(outW / sw, outH / sh);
+  const fullW = sw * coverScale * userScale;
+  const fullH = sh * coverScale * userScale;
+  const sliceCenterX = outX + outW / 2;
+  const sliceCenterY = outY + outH / 2;
+  const fullX = sliceCenterX - fullW / 2 - panX * outW * userScale;
+  const fullY = sliceCenterY - fullH / 2 - panY * outH * userScale;
+
+  return { sx, sy, sw, sh, fullX, fullY, fullW, fullH, outX, outY };
+}
+
 export interface PhonePreviewProps {
   mode: 'live' | 'review' | 'idle';
   ratio: CompositionRatio;
@@ -122,7 +180,7 @@ export const PhonePreview: React.FC<PhonePreviewProps> = ({
   aspectRatio = '9:16',
   aiCaptions,
 }) => {
-  const isHorizontalLayout = aspectRatio === '16:9';
+  const isHorizontalLayout = aspectRatio === '16:9' || aspectRatio === '1:1';
   const aspectCssClass = `aspect-${aspectRatio.replace(':', '-')}`;
   const screenRef = useRef<HTMLDivElement>(null);
   const isDraggingCaptionRef = useRef(false);
@@ -410,43 +468,19 @@ export const PhonePreview: React.FC<PhonePreviewProps> = ({
       frame: FrameRegionSelection,
       outW: number,
       outH: number,
-      bgW: number,
-      bgH: number
+      outX: number,
+      outY: number
     ) => {
-      const vW = video.videoWidth || 1920;
-      const vH = video.videoHeight || 1080;
-      let sx = frame.normalized.x * vW;
-      let sy = frame.normalized.y * vH;
-      let sw = frame.normalized.width * vW;
-      let sh = frame.normalized.height * vH;
-
-      if (!isDirectElement && frame.contentBounds && frame.viewport && frame.viewport.width > 0) {
-        const scaleX = vW / frame.viewport.width;
-        const scaleY = vH / frame.viewport.height;
-        const videoX = frame.contentBounds.left * scaleX;
-        const videoY = frame.contentBounds.top * scaleY;
-        const videoW = frame.contentBounds.width * scaleX;
-        const videoH = frame.contentBounds.height * scaleY;
-        sx = Math.max(0, videoX + frame.normalized.x * videoW);
-        sy = Math.max(0, videoY + frame.normalized.y * videoH);
-        sw = Math.min(vW - sx, frame.normalized.width * videoW);
-        sh = Math.min(vH - sy, frame.normalized.height * videoH);
-      }
-      if (sw <= 0 || sh <= 0) return null;
-
-      const userScale = typeof frame.scale === 'number' && Number.isFinite(frame.scale) ? Math.max(0.4, Math.min(3.0, frame.scale)) : 1.0;
-      const panX = frame.panOffset?.x || 0;
-      const panY = frame.panOffset?.y || 0;
-
-      const coverScale = Math.max(outW / sw, outH / sh);
-      const fullW = sw * coverScale * userScale;
-      const fullH = sh * coverScale * userScale;
-      const fullX = bgW / 2 - fullW / 2 - panX * outW * userScale;
-      const fullY = bgH / 2 - fullH / 2 - panY * outH * userScale;
-      const outX = (bgW - outW) / 2;
-      const outY = (bgH - outH) / 2;
-
-      return { sx, sy, sw, sh, fullX, fullY, fullW, fullH, outX, outY };
+      return calculateAlignedSliceGeometry({
+        vW: video.videoWidth || 1920,
+        vH: video.videoHeight || 1080,
+        frame,
+        outW,
+        outH,
+        outX,
+        outY,
+        isDirectElement,
+      });
     },
     [isDirectElement]
   );
@@ -459,9 +493,7 @@ export const PhonePreview: React.FC<PhonePreviewProps> = ({
       dW: number,
       dH: number
     ) => {
-      const bgW = bgContextCanvasRef.current?.clientWidth || dW;
-      const bgH = bgContextCanvasRef.current?.clientHeight || dH;
-      const geo = computeAlignedGeometry(video, frame, dW, dH, bgW, bgH);
+      const geo = computeAlignedGeometry(video, frame, dW, dH, 0, 0);
       if (!geo) return;
 
       ctx.fillStyle = '#000000';
@@ -500,9 +532,27 @@ export const PhonePreview: React.FC<PhonePreviewProps> = ({
       const bgCtx = bgCanvas.getContext('2d');
       if (!bgCtx) return;
 
-      const outW = (zoomSlice === 'top' ? canvas1Ref.current?.clientWidth : canvas2Ref.current?.clientWidth) || screenRef.current?.clientWidth || 175;
-      const outH = (zoomSlice === 'top' ? canvas1Ref.current?.clientHeight : canvas2Ref.current?.clientHeight) || screenRef.current?.clientHeight || 312;
-      const geo = computeAlignedGeometry(video, activeFrame, outW, outH, bgW, bgH);
+      const sliceEl = zoomSlice === 'top' ? canvas1Ref.current : canvas2Ref.current;
+      const sliceRect = sliceEl?.getBoundingClientRect();
+      const bgRect = bgCanvas.getBoundingClientRect();
+
+      const outW =
+        sliceEl?.clientWidth ||
+        (sliceRect && sliceRect.width > 0 ? sliceRect.width : 0) ||
+        screenRef.current?.clientWidth ||
+        175;
+      const outH =
+        sliceEl?.clientHeight ||
+        (sliceRect && sliceRect.height > 0 ? sliceRect.height : 0) ||
+        screenRef.current?.clientHeight ||
+        312;
+
+      const outX =
+        sliceRect && bgRect.width > 0 ? sliceRect.left - bgRect.left : (bgW - outW) / 2;
+      const outY =
+        sliceRect && bgRect.height > 0 ? sliceRect.top - bgRect.top : (bgH - outH) / 2;
+
+      const geo = computeAlignedGeometry(video, activeFrame, outW, outH, outX, outY);
       if (!geo) return;
 
       bgCtx.fillStyle = '#000000';
@@ -918,9 +968,15 @@ export const PhonePreview: React.FC<PhonePreviewProps> = ({
 
     const handleMouseMove = (moveEvent: MouseEvent) => {
       const rect = screenEl.getBoundingClientRect();
-      const relativeY = moveEvent.clientY - rect.top;
-      const percent = Math.min(Math.max(Math.round((relativeY / rect.height) * 100), 20), 80);
-      onSplitPercentChange?.(percent);
+      if (isHorizontalLayout) {
+        const relativeX = moveEvent.clientX - rect.left;
+        const percent = Math.min(Math.max(Math.round((relativeX / rect.width) * 100), 20), 80);
+        onSplitPercentChange?.(percent);
+      } else {
+        const relativeY = moveEvent.clientY - rect.top;
+        const percent = Math.min(Math.max(Math.round((relativeY / rect.height) * 100), 20), 80);
+        onSplitPercentChange?.(percent);
+      }
     };
 
     const handleMouseUp = () => {
@@ -1258,12 +1314,13 @@ export const PhonePreview: React.FC<PhonePreviewProps> = ({
               {/* SLEEK MINIMAL HAIRLINE DRAGGABLE DIVIDER BAR (Dual-frame only) */}
               {!composedBlobUrl && isDualFrame && (
                 <div
-                  className="clipnu-preview-divider-bar"
-                  style={{ top: `${topPercent}%` }}
+                  className={`clipnu-preview-divider-bar ${isHorizontalLayout ? 'vertical-divider' : ''}`}
+                  style={isHorizontalLayout ? { left: `${topPercent}%` } : { top: `${topPercent}%` }}
                   onMouseDown={handleDividerMouseDown}
                   role="slider"
                   tabIndex={0}
                   aria-label="Split screen divider"
+                  aria-orientation={isHorizontalLayout ? 'horizontal' : 'vertical'}
                   aria-valuemin={20}
                   aria-valuemax={80}
                   aria-valuenow={effectiveSplit}
@@ -1283,7 +1340,11 @@ export const PhonePreview: React.FC<PhonePreviewProps> = ({
                       onSplitPercentChange(80);
                     }
                   }}
-                  title="Drag up or down (or use Arrow keys) to adjust split ratio"
+                  title={
+                    isHorizontalLayout
+                      ? 'Drag left or right (or use Arrow keys) to adjust split ratio'
+                      : 'Drag up or down (or use Arrow keys) to adjust split ratio'
+                  }
                 >
                   <div className="clipnu-divider-line" />
                   <div className="clipnu-divider-grab-handle" />

@@ -81,8 +81,8 @@ export function getSplitLayoutRects(
     primaryFrac = 0.7;
   }
 
-  // 16:9 landscape uses horizontal side-by-side split; vertical/square ratios use top/bottom stack
-  if (aspectRatio === '16:9') {
+  // 16:9 and 1:1 use horizontal side-by-side split; 9:16 and 4:5 use top/bottom stack
+  if (aspectRatio === '16:9' || aspectRatio === '1:1') {
     const w1 = Math.round(width * primaryFrac);
     const w2 = width - w1;
     return {

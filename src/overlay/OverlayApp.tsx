@@ -24,6 +24,12 @@ import {
   DEFAULT_WEBSITE_BASE_URL,
   DISCONNECTED_AUTH_STATE,
 } from '../shared/authBridge';
+import {
+  DEFAULT_PUBLIC_PRICING,
+  parsePublicPricingResponse,
+  PublicPricingSnapshot,
+} from '../shared/pricing';
+import { PlanPricingGrid } from './PlanPricingGrid';
 import CaptionStyleModal, { isCaptionStylePreviewAvailable } from './CaptionStyleModal';
 import { CAPTION_STYLE_IDS, CAPTION_STYLE_PRESETS } from './captionStyles';
 import { extractAudioPcm16k, WHISPER_SAMPLE_RATE } from '../ai/audioExtractor';
@@ -298,6 +304,21 @@ export const OverlayApp: React.FC<OverlayAppProps> = ({
   const [showLibraryLimitModal, setShowLibraryLimitModal] = useState(false);
   const [showExportQuotaModal, setShowExportQuotaModal] = useState(false);
   const [proUpgradeFeature, setProUpgradeFeature] = useState<string | null>(null);
+  const [isExportPreparing, setIsExportPreparing] = useState(false);
+  const isExportStartingRef = useRef(false);
+  const [publicPricing, setPublicPricing] = useState<PublicPricingSnapshot>(DEFAULT_PUBLIC_PRICING);
+
+  useEffect(() => {
+    try {
+      if (typeof chrome !== 'undefined' && chrome.runtime?.sendMessage) {
+        chrome.runtime.sendMessage({ type: 'GET_PUBLIC_PRICING' }, (res) => {
+          if (!chrome.runtime.lastError && res?.ok && res.pricing) {
+            setPublicPricing(parsePublicPricingResponse(res.pricing));
+          }
+        });
+      }
+    } catch {}
+  }, []);
 
   const openProUpgradePrompt = useCallback((featureName: string) => {
     setProUpgradeFeature(featureName);
@@ -2527,54 +2548,95 @@ export const OverlayApp: React.FC<OverlayAppProps> = ({
   ]);
 
   const handleQuickDownload = useCallback(async () => {
-    if (!downloadTargetClip) return;
-    const clip = downloadTargetClip;
-    const reserveResult = await reserveExportQuotaSlot();
-    if (!reserveResult.allowed) {
-      setDownloadTargetClip(null);
+    if (!downloadTargetClip || isExportStartingRef.current || isExportPreparing || isRemastering) {
       return;
     }
-    setDownloadTargetClip(null);
-    const blob = await getClipBlob(clip);
-    if (blob) {
-      await executeDownload(clip, blob, '', 'quick', reserveResult.reservationId ?? null);
-    } else {
-      finalizeExportQuotaSlot(reserveResult.reservationId ?? null, false);
+    isExportStartingRef.current = true;
+    setIsExportPreparing(true);
+    setRenderError(null);
+    const clip = downloadTargetClip;
+    let reservationId: string | null = null;
+    try {
+      const reserveResult = await reserveExportQuotaSlot();
+      if (!reserveResult.allowed) {
+        setDownloadTargetClip(null);
+        return;
+      }
+      reservationId = reserveResult.reservationId ?? null;
+      const blob = await getClipBlob(clip);
+      if (blob) {
+        const result = await executeDownload(clip, blob, '', 'quick', reservationId);
+        if (result.status === 'completed') {
+          setDownloadTargetClip(null);
+        }
+      } else {
+        finalizeExportQuotaSlot(reservationId, false);
+        const msg = 'Could not load clip video for export. Please try again.';
+        setRenderError(msg);
+        triggerToast(msg, 'error');
+      }
+    } catch (err) {
+      finalizeExportQuotaSlot(reservationId, false);
+      const msg = err instanceof Error ? err.message : 'Export preparation failed.';
+      setRenderError(msg);
+      triggerToast(msg, 'error');
+    } finally {
+      isExportStartingRef.current = false;
+      setIsExportPreparing(false);
     }
-  }, [downloadTargetClip, getClipBlob, executeDownload, reserveExportQuotaSlot, finalizeExportQuotaSlot]);
+  }, [
+    downloadTargetClip,
+    isExportPreparing,
+    isRemastering,
+    getClipBlob,
+    executeDownload,
+    reserveExportQuotaSlot,
+    finalizeExportQuotaSlot,
+    triggerToast,
+  ]);
 
   const handleRemasterDownload = useCallback(async (res: ExportResolution = '1080p') => {
-    if (!downloadTargetClip || isRemastering) return;
+    if (!downloadTargetClip || isExportStartingRef.current || isExportPreparing || isRemastering) {
+      return;
+    }
     if (!capabilities.allowedResolutions.includes(res)) return;
 
-    const reserveResult = await reserveExportQuotaSlot();
-    if (!reserveResult.allowed) {
-      setDownloadTargetClip(null);
-      return;
-    }
-    const preReservedId = reserveResult.reservationId ?? null;
-
-    const clip = downloadTargetClip;
-    const blob = await getClipBlob(clip);
-    if (!blob) {
-      finalizeExportQuotaSlot(preReservedId, false);
-      setDownloadTargetClip(null);
-      return;
-    }
-
+    isExportStartingRef.current = true;
+    setIsExportPreparing(true);
+    setRenderError(null);
     setRenderFallbackPrompt(null);
-    setRemasterResolution(res);
-    setIsRemastering(true);
-    setRemasterProgress(5);
 
-    const effectiveDeblur = capabilities.canUseAdvancedDeblur ? deblurPreset : 'balanced';
-    const sharpness = effectiveDeblur === 'maximum' ? 1.45 : 1.05;
-    const targetFps: ExportFps = capabilities.allowedFps.includes(exportFps) ? exportFps : 30;
-    const targetQuality: ExportQualityPreset = capabilities.allowedQualityPresets.includes(exportQuality)
-      ? exportQuality
-      : 'standard';
-
+    let preReservedId: string | null = null;
     try {
+      const reserveResult = await reserveExportQuotaSlot();
+      if (!reserveResult.allowed) {
+        setDownloadTargetClip(null);
+        return;
+      }
+      preReservedId = reserveResult.reservationId ?? null;
+
+      const clip = downloadTargetClip;
+      const blob = await getClipBlob(clip);
+      if (!blob) {
+        finalizeExportQuotaSlot(preReservedId, false);
+        const msg = 'Could not load clip video for export. Please try again.';
+        setRenderError(msg);
+        triggerToast(msg, 'error');
+        setDownloadTargetClip(null);
+        return;
+      }
+
+      setRemasterResolution(res);
+      setIsRemastering(true);
+      setRemasterProgress(5);
+
+      const effectiveDeblur = capabilities.canUseAdvancedDeblur ? deblurPreset : 'balanced';
+      const sharpness = effectiveDeblur === 'maximum' ? 1.45 : 1.05;
+      const targetFps: ExportFps = capabilities.allowedFps.includes(exportFps) ? exportFps : 30;
+      const targetQuality: ExportQualityPreset = capabilities.allowedQualityPresets.includes(exportQuality)
+        ? exportQuality
+        : 'standard';
+
       const enhancedBlob = await remasterVideo(
         blob,
         (prog) => setRemasterProgress(prog),
@@ -2599,13 +2661,30 @@ export const OverlayApp: React.FC<OverlayAppProps> = ({
         });
       } else {
         console.warn('Clipnu: Remaster error:', err);
-        setRenderError(err instanceof Error ? err.message : 'Remaster failed');
+        const msg = err instanceof Error ? err.message : 'Remaster failed';
+        setRenderError(msg);
+        triggerToast(msg, 'error');
         setDownloadTargetClip(null);
       }
     } finally {
+      isExportStartingRef.current = false;
+      setIsExportPreparing(false);
       setIsRemastering(false);
     }
-  }, [downloadTargetClip, isRemastering, capabilities, deblurPreset, exportFps, exportQuality, getClipBlob, executeDownload]);
+  }, [
+    downloadTargetClip,
+    isExportPreparing,
+    isRemastering,
+    capabilities,
+    deblurPreset,
+    exportFps,
+    exportQuality,
+    getClipBlob,
+    executeDownload,
+    reserveExportQuotaSlot,
+    finalizeExportQuotaSlot,
+    triggerToast,
+  ]);
 
   // Pause underlying YouTube player while modal is open, and intercept hotkeys from triggering YouTube
   useEffect(() => {
@@ -2996,7 +3075,7 @@ export const OverlayApp: React.FC<OverlayAppProps> = ({
                             {authState.email || 'Connected Account'}
                           </span>
                           <span className="clipnu-settings-sub">
-                            Plan: {capabilities.plan === 'pro' ? (capabilities.licenceType === 'monthly' ? 'PRO MONTHLY' : 'PRO LIFETIME') : 'FREE'} • Exports:{' '}
+                            Plan: {capabilities.plan === 'pro' ? (capabilities.licenceType === 'monthly' ? 'PRO MONTHLY' : capabilities.licenceType === 'yearly' ? 'PRO YEARLY' : 'PRO LIFETIME') : 'FREE'} • Exports:{' '}
                             {capabilities.monthlyExportsMax === null
                               ? 'Unlimited'
                               : `${authState.usage?.exportsUsed ?? 0}/${capabilities.monthlyExportsMax} this month`}{' '}
@@ -4579,7 +4658,7 @@ export const OverlayApp: React.FC<OverlayAppProps> = ({
           onPointerDown={(e) => e.stopPropagation()}
         >
           <div
-            className="clipnu-download-dialog"
+            className="clipnu-download-dialog clipnu-pro-comparison-dialog"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="clipnu-download-header">
@@ -4588,7 +4667,7 @@ export const OverlayApp: React.FC<OverlayAppProps> = ({
                   Library Limit Reached ({savedClips.length}/{capabilities.savedClipsMax})
                 </h3>
                 <p className="clipnu-download-subtitle">
-                  Your current recording is preserved in Review.
+                  Your current recording is preserved in Review. Delete an existing clip or upgrade to store up to 50 clips.
                 </p>
               </div>
               <button
@@ -4600,30 +4679,23 @@ export const OverlayApp: React.FC<OverlayAppProps> = ({
                 ✕
               </button>
             </div>
-            <p className="clipnu-limit-modal-body">
-              The Free plan supports up to <strong>10 saved clips</strong> in your local library.
-              Upgrade to <strong>Clipki Pro Lifetime ($49)</strong> to store up to{' '}
-              <strong>50 clips</strong> and unlock unlimited exports, or delete an existing clip
-              from your Library to make room.
-            </p>
+            <PlanPricingGrid
+              pricing={publicPricing}
+              plan={capabilities.plan}
+              licenceType={capabilities.licenceType}
+              onUpgradeLifetime={() => {
+                setShowLibraryLimitModal(false);
+                window.open(
+                  `${DEFAULT_WEBSITE_BASE_URL}/pricing?plan=lifetime`,
+                  '_blank',
+                  'noopener,noreferrer'
+                );
+              }}
+            />
             <div className="clipnu-limit-modal-actions">
               <button
                 type="button"
-                className="clipnu-save-clip-btn"
-                onClick={() => {
-                  setShowLibraryLimitModal(false);
-                  window.open(
-                    `${DEFAULT_WEBSITE_BASE_URL}/pricing`,
-                    '_blank',
-                    'noopener,noreferrer'
-                  );
-                }}
-              >
-                Upgrade to Pro
-              </button>
-              <button
-                type="button"
-                className="clipnu-settings-secondary-btn"
+                className="clipnu-settings-secondary-btn full-width"
                 onClick={() => setShowLibraryLimitModal(false)}
               >
                 Cancel
@@ -4646,7 +4718,7 @@ export const OverlayApp: React.FC<OverlayAppProps> = ({
           onPointerDown={(e) => e.stopPropagation()}
         >
           <div
-            className="clipnu-download-dialog"
+            className="clipnu-download-dialog clipnu-pro-comparison-dialog"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="clipnu-download-header">
@@ -4656,7 +4728,7 @@ export const OverlayApp: React.FC<OverlayAppProps> = ({
                   {capabilities.monthlyExportsMax ?? 6})
                 </h3>
                 <p className="clipnu-download-subtitle">
-                  Your clip and edits remain safely preserved.
+                  You have used all 6 Free monthly exports for this UTC calendar month. Your clip and edits remain safely preserved.
                 </p>
               </div>
               <button
@@ -4668,29 +4740,23 @@ export const OverlayApp: React.FC<OverlayAppProps> = ({
                 ✕
               </button>
             </div>
-            <p className="clipnu-limit-modal-body">
-              You have used all <strong>6 Free monthly exports</strong> for this UTC calendar month.
-              Upgrade to <strong>Clipki Pro Lifetime ($49)</strong> for{' '}
-              <strong>unlimited exports</strong>, up to 50 saved clips, and 2K QHD remaster.
-            </p>
+            <PlanPricingGrid
+              pricing={publicPricing}
+              plan={capabilities.plan}
+              licenceType={capabilities.licenceType}
+              onUpgradeLifetime={() => {
+                setShowExportQuotaModal(false);
+                window.open(
+                  `${DEFAULT_WEBSITE_BASE_URL}/pricing?plan=lifetime`,
+                  '_blank',
+                  'noopener,noreferrer'
+                );
+              }}
+            />
             <div className="clipnu-limit-modal-actions">
               <button
                 type="button"
-                className="clipnu-save-clip-btn"
-                onClick={() => {
-                  setShowExportQuotaModal(false);
-                  window.open(
-                    `${DEFAULT_WEBSITE_BASE_URL}/pricing`,
-                    '_blank',
-                    'noopener,noreferrer'
-                  );
-                }}
-              >
-                Upgrade to Pro
-              </button>
-              <button
-                type="button"
-                className="clipnu-settings-secondary-btn"
+                className="clipnu-settings-secondary-btn full-width"
                 onClick={() => setShowExportQuotaModal(false)}
               >
                 Cancel
@@ -4724,7 +4790,7 @@ export const OverlayApp: React.FC<OverlayAppProps> = ({
               <div>
                 <h3 className="clipnu-download-title">{proUpgradeFeature} is a Pro feature</h3>
                 <p className="clipnu-download-subtitle">
-                  Upgrade once to unlock all creator tools.
+                  Compare all Clipki plans and unlock creator tools.
                 </p>
               </div>
               <button
@@ -4737,52 +4803,19 @@ export const OverlayApp: React.FC<OverlayAppProps> = ({
               </button>
             </div>
 
-            <div className="clipnu-plan-compare-grid">
-              <div className="clipnu-plan-compare-card">
-                <div className="clipnu-plan-compare-head">
-                  <span className="clipnu-plan-compare-name">Free</span>
-                  <span className="clipnu-plan-compare-price">$0</span>
-                </div>
-                <ul className="clipnu-plan-compare-list">
-                  <li>10 saved clips</li>
-                  <li>6 exports / month</li>
-                  <li>1080p export</li>
-                </ul>
-              </div>
-
-              <div className="clipnu-plan-compare-card pro">
-                <div className="clipnu-plan-compare-head">
-                  <span className="clipnu-plan-compare-name">Pro Lifetime</span>
-                  <span className="clipnu-plan-compare-price">$49 <small>one-time</small></span>
-                </div>
-                <ul className="clipnu-plan-compare-list">
-                  <li>50 saved clips</li>
-                  <li>Unlimited exports</li>
-                  <li>2K Enhanced Export</li>
-                  <li>Moment Finder</li>
-                  <li>AI Subtitles</li>
-                  <li>Advanced editing</li>
-                  <li>Batch ZIP</li>
-                </ul>
-              </div>
-            </div>
-
-            <div className="clipnu-pro-compare-footer">
-              <button
-                type="button"
-                className="clipnu-save-clip-btn full-width"
-                onClick={() => {
-                  setProUpgradeFeature(null);
-                  window.open(
-                    `${DEFAULT_WEBSITE_BASE_URL}/pricing`,
-                    '_blank',
-                    'noopener,noreferrer'
-                  );
-                }}
-              >
-                Upgrade to Pro
-              </button>
-            </div>
+            <PlanPricingGrid
+              pricing={publicPricing}
+              plan={capabilities.plan}
+              licenceType={capabilities.licenceType}
+              onUpgradeLifetime={() => {
+                setProUpgradeFeature(null);
+                window.open(
+                  `${DEFAULT_WEBSITE_BASE_URL}/pricing?plan=lifetime`,
+                  '_blank',
+                  'noopener,noreferrer'
+                );
+              }}
+            />
           </div>
         </div>
       )}
@@ -5211,12 +5244,13 @@ export const OverlayApp: React.FC<OverlayAppProps> = ({
                       <button
                         type="button"
                         className="clipnu-m1-small-btn primary"
+                        disabled={isExportPreparing || isRemastering}
                         onClick={() => {
                           setRenderFallbackPrompt(null);
                           handleRemasterDownload('1080p');
                         }}
                       >
-                        Export as 1080p instead
+                        {isExportPreparing ? 'Preparing export…' : 'Export as 1080p instead'}
                       </button>
                       <button
                         type="button"
@@ -5333,7 +5367,10 @@ export const OverlayApp: React.FC<OverlayAppProps> = ({
                   <button
                     type="button"
                     className="clipnu-save-clip-btn full-width"
+                    disabled={isExportPreparing || isRemastering}
+                    aria-busy={isExportPreparing || isRemastering}
                     onClick={() => {
+                      if (isExportPreparing || isRemastering) return;
                       if (downloadChoice === 'quick_1080p') {
                         handleQuickDownload();
                       } else if (downloadChoice === 'enhanced_2k') {
@@ -5343,7 +5380,7 @@ export const OverlayApp: React.FC<OverlayAppProps> = ({
                       }
                     }}
                   >
-                    Export
+                    {isExportPreparing ? 'Preparing export…' : 'Export'}
                   </button>
                 </div>
               </>

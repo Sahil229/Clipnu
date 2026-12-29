@@ -188,7 +188,14 @@ export type ExtensionMessageType =
   | 'GET_USAGE_STATUS'
   | 'EXPORT_QUOTA_RESERVE'
   | 'EXPORT_QUOTA_COMMIT'
-  | 'EXPORT_QUOTA_RELEASE';
+  | 'EXPORT_QUOTA_RELEASE'
+  | 'GET_PUBLIC_PRICING'
+  | 'CLIP_STORAGE_GET_ALL_META'
+  | 'CLIP_STORAGE_GET_ALL'
+  | 'CLIP_STORAGE_GET_BY_ID'
+  | 'CLIP_STORAGE_SAVE'
+  | 'CLIP_STORAGE_DELETE'
+  | 'CLIP_STORAGE_IMPORT_BATCH';
 
 export type ExtensionAuthStatus =
   | 'disconnected'

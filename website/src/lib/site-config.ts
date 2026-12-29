@@ -10,6 +10,7 @@ const rawSiteUrl =
 
 export const SITE_URL = rawSiteUrl.replace(/\/+$/, "");
 export const SITE_NAME = "Clipki";
+export const STUDIO_NAME = "Layout Studio";
 export const SUPPORT_EMAIL = "sahilbhatia2209@gmail.com";
 
 /**
@@ -49,6 +50,10 @@ export function getSoftwareApplicationJsonLd() {
     operatingSystem: "Chrome",
     browserRequirements: "Google Chrome",
     url: SITE_URL,
+    creator: {
+      "@type": "Organization",
+      name: STUDIO_NAME,
+    },
     description:
       "A Chrome extension for capturing moments in real time while watching YouTube, Twitch, and Kick—with split-screen or vertical framing, subtitles, and local browser export.",
     offers: {

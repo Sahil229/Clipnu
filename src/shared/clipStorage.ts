@@ -67,6 +67,146 @@ const DB_NAME = 'ClipkiDB';
 const DB_VERSION = 1;
 const STORE_NAME = 'saved_clips';
 const DEFAULT_MAX_SAVED_CLIPS = 10;
+const LEGACY_MIGRATION_STORAGE_KEY = 'clipki_idb_migrated_v1';
+
+interface SerializedSavedClipRecord extends Omit<SavedClipRecord, 'videoBlob' | 'previewBlob' | 'rawBlob'> {
+  videoBlobDataUrl: string;
+  previewBlobDataUrl?: string;
+  rawBlobDataUrl?: string;
+}
+
+function shouldUseExtensionStorageBridge(): boolean {
+  return (
+    typeof chrome !== 'undefined' &&
+    Boolean(chrome.runtime?.sendMessage) &&
+    typeof location !== 'undefined' &&
+    location.protocol !== 'chrome-extension:'
+  );
+}
+
+export async function blobToTransferDataUrl(blob: Blob): Promise<string> {
+  const buffer = await blob.arrayBuffer();
+  const bytes = new Uint8Array(buffer);
+  const chunkSize = 0x8000;
+  const parts: string[] = [];
+  for (let i = 0; i < bytes.length; i += chunkSize) {
+    parts.push(String.fromCharCode(...bytes.subarray(i, i + chunkSize)));
+  }
+  const base64 = btoa(parts.join(''));
+  const mime = blob.type || 'application/octet-stream';
+  return `data:${mime};base64,${base64}`;
+}
+
+export function transferDataUrlToBlob(dataUrl: string, fallbackMime = 'video/mp4'): Blob {
+  const commaIdx = dataUrl.indexOf(',');
+  if (commaIdx === -1) {
+    return new Blob([], { type: fallbackMime });
+  }
+  const header = dataUrl.slice(0, commaIdx);
+  const base64 = dataUrl.slice(commaIdx + 1);
+  const mimeMatch = header.match(/^data:([^;]+);base64$/i);
+  const mime = mimeMatch ? mimeMatch[1] : fallbackMime;
+  const binStr = atob(base64);
+  const bytes = new Uint8Array(binStr.length);
+  for (let i = 0; i < binStr.length; i++) {
+    bytes[i] = binStr.charCodeAt(i);
+  }
+  return new Blob([bytes], { type: mime });
+}
+
+export async function serializeClipRecordForIpc(
+  record: SavedClipRecord
+): Promise<SerializedSavedClipRecord> {
+  const { videoBlob, previewBlob, rawBlob, ...rest } = record;
+  return {
+    ...rest,
+    videoBlobDataUrl: await blobToTransferDataUrl(videoBlob),
+    previewBlobDataUrl: previewBlob ? await blobToTransferDataUrl(previewBlob) : undefined,
+    rawBlobDataUrl: rawBlob ? await blobToTransferDataUrl(rawBlob) : undefined,
+  };
+}
+
+export function deserializeClipRecordFromIpc(
+  serialized: SerializedSavedClipRecord
+): SavedClipRecord {
+  const { videoBlobDataUrl, previewBlobDataUrl, rawBlobDataUrl, ...rest } = serialized;
+  return {
+    ...rest,
+    videoBlob: transferDataUrlToBlob(videoBlobDataUrl, rest.mimeType || 'video/mp4'),
+    previewBlob: previewBlobDataUrl
+      ? transferDataUrlToBlob(previewBlobDataUrl, rest.mimeType || 'video/mp4')
+      : undefined,
+    rawBlob: rawBlobDataUrl
+      ? transferDataUrlToBlob(rawBlobDataUrl, rest.mimeType || 'video/webm')
+      : undefined,
+  };
+}
+
+function sendStorageBridgeMessage<T = any>(
+  type: string,
+  payload?: unknown
+): Promise<T> {
+  return new Promise((resolve, reject) => {
+    try {
+      chrome.runtime.sendMessage({ type, payload }, (response) => {
+        if (chrome.runtime.lastError) {
+          reject(new Error(chrome.runtime.lastError.message || 'Storage bridge IPC error'));
+          return;
+        }
+        resolve(response as T);
+      });
+    } catch (err) {
+      reject(err);
+    }
+  });
+}
+
+let legacyMigrationPromise: Promise<void> | null = null;
+
+async function migrateLegacyOriginClipsOnce(): Promise<void> {
+  if (!shouldUseExtensionStorageBridge()) return;
+  try {
+    if (typeof localStorage !== 'undefined' && localStorage.getItem(LEGACY_MIGRATION_STORAGE_KEY) === '1') {
+      return;
+    }
+  } catch {}
+
+  if (!legacyMigrationPromise) {
+    legacyMigrationPromise = (async () => {
+      try {
+        const db = await openDB();
+        const localRecords = await new Promise<SavedClipRecord[]>((resolve, reject) => {
+          const tx = db.transaction(STORE_NAME, 'readonly');
+          const store = tx.objectStore(STORE_NAME);
+          const req = store.getAll();
+          req.onsuccess = () => resolve((req.result as SavedClipRecord[]) || []);
+          req.onerror = () => reject(req.error || new Error('Failed to read legacy origin clips'));
+        });
+
+        if (localRecords.length > 0) {
+          const serializedBatch: SerializedSavedClipRecord[] = [];
+          for (const rec of localRecords) {
+            if (rec && rec.id && rec.videoBlob) {
+              serializedBatch.push(await serializeClipRecordForIpc(rec));
+            }
+          }
+          if (serializedBatch.length > 0) {
+            await sendStorageBridgeMessage('CLIP_STORAGE_IMPORT_BATCH', { records: serializedBatch });
+          }
+        }
+        try {
+          if (typeof localStorage !== 'undefined') {
+            localStorage.setItem(LEGACY_MIGRATION_STORAGE_KEY, '1');
+          }
+        } catch {}
+      } catch (err) {
+        console.warn('Clipnu clipStorage: Legacy origin migration warning:', err);
+      }
+    })();
+  }
+
+  return legacyMigrationPromise;
+}
 
 export class LibraryLimitError extends Error {
   public readonly maxClips: number;
@@ -114,6 +254,22 @@ function openDB(): Promise<IDBDatabase> {
 // Retrieve all saved clips, sorted newest first
 export async function getAllSavedClips(maxClips?: number): Promise<SavedClipRecord[]> {
   const limit = normalizeMaxClips(maxClips);
+  if (shouldUseExtensionStorageBridge()) {
+    try {
+      await migrateLegacyOriginClipsOnce();
+      const res = await sendStorageBridgeMessage<{ ok: boolean; records?: SerializedSavedClipRecord[] }>(
+        'CLIP_STORAGE_GET_ALL',
+        { maxClips: limit }
+      );
+      if (res?.ok && Array.isArray(res.records)) {
+        return res.records.map(deserializeClipRecordFromIpc);
+      }
+      return [];
+    } catch (err) {
+      console.warn('Clipnu clipStorage: Bridge getAllSavedClips error:', err);
+      return [];
+    }
+  }
   try {
     const db = await openDB();
     return new Promise((resolve, reject) => {
@@ -142,6 +298,22 @@ export async function getAllSavedClips(maxClips?: number): Promise<SavedClipReco
 // Retrieve lightweight metadata for all saved clips (avoids holding video/raw Blobs in React state)
 export async function getAllSavedClipMetadata(maxClips?: number): Promise<SavedClipMetadata[]> {
   const limit = normalizeMaxClips(maxClips);
+  if (shouldUseExtensionStorageBridge()) {
+    try {
+      await migrateLegacyOriginClipsOnce();
+      const res = await sendStorageBridgeMessage<{ ok: boolean; metadata?: SavedClipMetadata[] }>(
+        'CLIP_STORAGE_GET_ALL_META',
+        { maxClips: limit }
+      );
+      if (res?.ok && Array.isArray(res.metadata)) {
+        return res.metadata;
+      }
+      return [];
+    } catch (err) {
+      console.warn('Clipnu clipStorage: Bridge getAllSavedClipMetadata error:', err);
+      return [];
+    }
+  }
   try {
     const db = await openDB();
     return new Promise((resolve, reject) => {
@@ -192,6 +364,22 @@ export async function getAllSavedClipMetadata(maxClips?: number): Promise<SavedC
 
 // Retrieve a single saved clip record (with blobs) on demand
 export async function getSavedClipById(id: string): Promise<SavedClipRecord | null> {
+  if (shouldUseExtensionStorageBridge()) {
+    try {
+      await migrateLegacyOriginClipsOnce();
+      const res = await sendStorageBridgeMessage<{ ok: boolean; record?: SerializedSavedClipRecord | null }>(
+        'CLIP_STORAGE_GET_BY_ID',
+        { id }
+      );
+      if (res?.ok && res.record) {
+        return deserializeClipRecordFromIpc(res.record);
+      }
+      return null;
+    } catch (err) {
+      console.warn('Clipnu clipStorage: Bridge getSavedClipById error:', err);
+      return null;
+    }
+  }
   try {
     const db = await openDB();
     return new Promise((resolve, reject) => {
@@ -220,8 +408,29 @@ export async function saveClipRecord(
   options?: { rejectWhenFull?: boolean }
 ): Promise<void> {
   const limit = normalizeMaxClips(maxClips);
-  const db = await openDB();
   const rejectWhenFull = options?.rejectWhenFull ?? true;
+  if (shouldUseExtensionStorageBridge()) {
+    await migrateLegacyOriginClipsOnce();
+    const serialized = await serializeClipRecordForIpc(record);
+    const res = await sendStorageBridgeMessage<{
+      ok: boolean;
+      limitError?: boolean;
+      maxClips?: number;
+      error?: string;
+    }>('CLIP_STORAGE_SAVE', {
+      record: serialized,
+      maxClips: limit,
+      rejectWhenFull,
+    });
+    if (!res?.ok) {
+      if (res?.limitError) {
+        throw new LibraryLimitError(res.maxClips || limit);
+      }
+      throw new Error(res?.error || 'Failed to save clip via extension storage');
+    }
+    return;
+  }
+  const db = await openDB();
 
   const existing = await getSavedClipById(record.id);
   if (!existing) {
@@ -254,6 +463,16 @@ export async function saveClipRecord(
 
 // Delete a clip record by id
 export async function deleteSavedClipRecord(id: string): Promise<void> {
+  if (shouldUseExtensionStorageBridge()) {
+    try {
+      await migrateLegacyOriginClipsOnce();
+      await sendStorageBridgeMessage('CLIP_STORAGE_DELETE', { id });
+      return;
+    } catch (err) {
+      console.warn('Clipnu clipStorage: Bridge delete error:', err);
+      return;
+    }
+  }
   try {
     const db = await openDB();
     return new Promise((resolve, reject) => {

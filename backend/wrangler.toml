@@ -17,3 +17,22 @@ binding = "DB"
 database_name = "clipki-db-staging"
 database_id = "a573b637-faa4-4b98-a898-ebc61e95d111"
 migrations_dir = "migrations"
+
+[env.production]
+name = "clipki-api"
+
+[env.production.vars]
+ENVIRONMENT = "production"
+FIREBASE_PROJECT_ID = "clipki"
+ALLOWED_ORIGINS = "https://clipki.sahiluxd.com"
+ALLOWED_EXTENSION_IDS = "affpapeicncdlkdefgfpkhleibepnkje"
+RAZORPAY_MONTHLY_PLAN_ID = ""
+RAZORPAY_MONTHLY_TOTAL_COUNT = "1200"
+RAZORPAY_YEARLY_PLAN_ID = ""
+RAZORPAY_YEARLY_TOTAL_COUNT = "100"
+
+[[env.production.d1_databases]]
+binding = "DB"
+database_name = "clipki-db-production"
+database_id = "a85be39f-663c-4bbb-a557-977cbb7adcdb"
+migrations_dir = "migrations"

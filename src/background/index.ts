@@ -3,6 +3,21 @@ import { ExtensionMessage, CaptureDiagnostics, ExtensionAuthState } from '../sha
 import { validateDownloadPayload } from '../shared/downloadValidation';
 import { isSupportedPlatformUrl } from '../content/platformAdapter';
 import {
+  DEFAULT_PUBLIC_PRICING,
+  parsePublicPricingResponse,
+  PublicPricingSnapshot,
+} from '../shared/pricing';
+import {
+  deserializeClipRecordFromIpc,
+  getAllSavedClipMetadata,
+  getAllSavedClips,
+  getSavedClipById,
+  LibraryLimitError,
+  saveClipRecord,
+  deleteSavedClipRecord,
+  serializeClipRecordForIpc,
+} from '../shared/clipStorage';
+import {
   DEFAULT_API_BASE_URL,
   DEFAULT_WEBSITE_BASE_URL,
   DISCONNECTED_AUTH_STATE,
@@ -41,6 +56,28 @@ interface BackendEntitlementPayload {
     exportsUsed: number;
     exportsRemaining: number | null;
   };
+}
+
+let cachedPublicPricing: { value: PublicPricingSnapshot; fetchedAt: number } | null = null;
+const PRICING_CACHE_TTL_MS = 5 * 60_000;
+
+async function fetchCachedPublicPricing(): Promise<PublicPricingSnapshot> {
+  if (cachedPublicPricing && Date.now() - cachedPublicPricing.fetchedAt < PRICING_CACHE_TTL_MS) {
+    return cachedPublicPricing.value;
+  }
+  try {
+    const apiBaseUrl = await readTrustedApiBaseUrl();
+    const res = await fetch(`${apiBaseUrl}/api/pricing`, { cache: 'no-store' });
+    if (res.ok) {
+      const json = (await res.json().catch(() => null)) as { ok?: boolean; data?: unknown } | null;
+      if (json?.ok && json.data) {
+        const parsed = parsePublicPricingResponse(json.data);
+        cachedPublicPricing = { value: parsed, fetchedAt: Date.now() };
+        return parsed;
+      }
+    }
+  } catch {}
+  return cachedPublicPricing?.value ?? DEFAULT_PUBLIC_PRICING;
 }
 
 async function getOrCreateDeviceId(): Promise<string> {
@@ -1031,6 +1068,128 @@ chrome.runtime.onMessage.addListener((message: ExtensionMessage, sender, sendRes
       } catch {
         sendResponse({ ok: false });
       }
+    })();
+    return true;
+  }
+
+  if (message.type === 'GET_PUBLIC_PRICING') {
+    (async () => {
+      try {
+        const pricing = await fetchCachedPublicPricing();
+        sendResponse({ ok: true, pricing });
+      } catch {
+        sendResponse({ ok: true, pricing: DEFAULT_PUBLIC_PRICING });
+      }
+    })();
+    return true;
+  }
+
+  if (message.type === 'CLIP_STORAGE_GET_ALL_META') {
+    const maxClips = (message.payload as { maxClips?: number } | undefined)?.maxClips;
+    getAllSavedClipMetadata(maxClips)
+      .then((metadata) => sendResponse({ ok: true, metadata }))
+      .catch(() => sendResponse({ ok: false, metadata: [] }));
+    return true;
+  }
+
+  if (message.type === 'CLIP_STORAGE_GET_ALL') {
+    const maxClips = (message.payload as { maxClips?: number } | undefined)?.maxClips;
+    (async () => {
+      try {
+        const records = await getAllSavedClips(maxClips);
+        const serialized = [];
+        for (const rec of records) {
+          serialized.push(await serializeClipRecordForIpc(rec));
+        }
+        sendResponse({ ok: true, records: serialized });
+      } catch {
+        sendResponse({ ok: false, records: [] });
+      }
+    })();
+    return true;
+  }
+
+  if (message.type === 'CLIP_STORAGE_GET_BY_ID') {
+    const id = (message.payload as { id?: string } | undefined)?.id;
+    if (!id) {
+      sendResponse({ ok: false, record: null });
+      return false;
+    }
+    (async () => {
+      try {
+        const rec = await getSavedClipById(id);
+        if (!rec) {
+          sendResponse({ ok: true, record: null });
+          return;
+        }
+        sendResponse({ ok: true, record: await serializeClipRecordForIpc(rec) });
+      } catch {
+        sendResponse({ ok: false, record: null });
+      }
+    })();
+    return true;
+  }
+
+  if (message.type === 'CLIP_STORAGE_SAVE') {
+    const payload = message.payload as
+      | { record?: any; maxClips?: number; rejectWhenFull?: boolean }
+      | undefined;
+    if (!payload?.record) {
+      sendResponse({ ok: false, error: 'Missing clip record' });
+      return false;
+    }
+    (async () => {
+      try {
+        const rec = deserializeClipRecordFromIpc(payload.record);
+        await saveClipRecord(rec, payload.maxClips, {
+          rejectWhenFull: payload.rejectWhenFull,
+        });
+        sendResponse({ ok: true });
+      } catch (err) {
+        if (err instanceof LibraryLimitError) {
+          sendResponse({ ok: false, limitError: true, maxClips: err.maxClips });
+          return;
+        }
+        sendResponse({
+          ok: false,
+          error: err instanceof Error ? err.message : 'Failed to save clip',
+        });
+      }
+    })();
+    return true;
+  }
+
+  if (message.type === 'CLIP_STORAGE_DELETE') {
+    const id = (message.payload as { id?: string } | undefined)?.id;
+    if (!id) {
+      sendResponse({ ok: false });
+      return false;
+    }
+    deleteSavedClipRecord(id)
+      .then(() => sendResponse({ ok: true }))
+      .catch(() => sendResponse({ ok: false }));
+    return true;
+  }
+
+  if (message.type === 'CLIP_STORAGE_IMPORT_BATCH') {
+    const records = (message.payload as { records?: any[] } | undefined)?.records;
+    if (!Array.isArray(records) || records.length === 0) {
+      sendResponse({ ok: true, imported: 0 });
+      return false;
+    }
+    (async () => {
+      let imported = 0;
+      for (const rawRec of records) {
+        try {
+          if (!rawRec?.id) continue;
+          const existing = await getSavedClipById(rawRec.id);
+          if (existing) continue;
+          const rec = deserializeClipRecordFromIpc(rawRec);
+          await saveClipRecord(rec, 100, { rejectWhenFull: false });
+          imported++;
+        } catch {}
+      }
+      sendResponse({ ok: true, imported });
     })();
     return true;
   }

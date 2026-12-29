@@ -24,7 +24,11 @@ assert.ok(momentPanel.includes('onDismiss'), 'Dismiss functionality preserved in
 console.log('Test 1: Workstream A (Studio & Moment Finder) -> PASS');
 
 // 2. Workstream B: Modals & Pro Comparison
-assert.ok(overlayApp.includes('clipnu-plan-compare-grid'), 'Universal Free vs Pro comparison modal present');
+const planPricingGrid = read('src/overlay/PlanPricingGrid.tsx');
+assert.ok(
+  planPricingGrid.includes('clipnu-plan-compare-grid') && overlayApp.includes('<PlanPricingGrid'),
+  'Universal Free vs Pro comparison modal present'
+);
 assert.ok(overlayApp.includes('Discard this recording?'), 'Dedicated Discard confirmation modal present');
 assert.ok(overlayApp.includes('Delete all saved clips?'), 'Dedicated Clear All confirmation modal present');
 assert.ok(!overlayApp.includes('Discard?'), 'Inline Discard?/Keep buttons removed');

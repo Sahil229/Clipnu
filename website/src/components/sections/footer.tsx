@@ -62,6 +62,12 @@ export function Footer() {
                 Terms
               </Link>
               <Link
+                href="/refund-policy"
+                className="inline-flex min-h-[44px] items-center hover:text-white transition-colors ck-link-underline"
+              >
+                Refund Policy
+              </Link>
+              <Link
                 href="/contact"
                 className="inline-flex min-h-[44px] items-center hover:text-white transition-colors ck-link-underline"
               >
@@ -77,6 +83,7 @@ export function Footer() {
                 {SUPPORT_EMAIL}
               </a>
               <span>© 2026 Clipki</span>
+              <span>A product by Layout Studio</span>
             </div>
           </div>
         </div>

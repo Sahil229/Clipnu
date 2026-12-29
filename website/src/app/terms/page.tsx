@@ -51,7 +51,9 @@ export default function TermsPage() {
               <p>
                 By accessing the Clipki website or using the Clipki Chrome
                 extension, you agree to these Terms of Use. If you do not agree
-                with these terms, do not use the website or extension.
+                with these terms, do not use the website or extension. Clipki is
+                developed and operated by Layout Studio, an independent digital
+                product studio building useful digital products.
               </p>
             </section>
 

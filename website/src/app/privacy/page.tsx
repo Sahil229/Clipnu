@@ -285,7 +285,10 @@ export default function PrivacyPage() {
                 8. Contact
               </h2>
               <p>
-                For questions about this privacy policy or your data, contact{" "}
+                Clipki is developed and operated by Layout Studio, an
+                independent digital product studio building useful digital
+                products. For questions about this privacy policy or your data,
+                contact{" "}
                 <a
                   href={`mailto:${SUPPORT_EMAIL}`}
                   className="font-mono text-sm text-white hover:text-lime transition-colors ck-link-underline"

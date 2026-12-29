@@ -7,6 +7,7 @@ import { AuthProvider } from "@/components/auth/auth-provider";
 import {
   SITE_NAME,
   SITE_URL,
+  STUDIO_NAME,
   SUPPORT_EMAIL,
   serializeJsonLd,
 } from "@/lib/site-config";
@@ -71,6 +72,8 @@ export const metadata: Metadata = {
     index: true,
     follow: true,
   },
+  creator: STUDIO_NAME,
+  publisher: STUDIO_NAME,
 };
 
 export const viewport: Viewport = {
@@ -90,6 +93,10 @@ const structuredData = [
     url: SITE_URL,
     email: SUPPORT_EMAIL,
     logo: `${SITE_URL}/brand/icon-lime.svg`,
+    parentOrganization: {
+      "@type": "Organization",
+      name: STUDIO_NAME,
+    },
   },
   {
     "@context": "https://schema.org",
