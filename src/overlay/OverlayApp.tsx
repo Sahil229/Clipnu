@@ -47,15 +47,23 @@ import { runBatchExport } from './batchExporter';
 import {
   getAllSavedClipMetadata,
   getSavedClipById,
+  LibraryLimitError,
   saveClipRecord,
   deleteSavedClipRecord,
   SavedClipRecord,
 } from '../shared/clipStorage';
+import {
+  canSaveNewClip,
+  hasValidSaveSelection,
+  isFreeExportQuotaExhausted,
+} from '../shared/phase1Validation';
 import { formatTimestamp } from '../shared/utils';
 import { getActiveVideoElement, getVideoContentBounds } from '../content/videoBounds';
 import VideoTimestamp from './VideoTimestamp';
 import PhonePreview from './PhonePreview';
-import SavedClipsView from './SavedClipsView';
+import { fixWebmDuration } from './composer';
+import { FilmstripTrimTimeline } from './FilmstripTrimTimeline';
+import SavedClipsView, { BatchExportUiConfig } from './SavedClipsView';
 import VideoSelectionOverlay from './VideoSelectionOverlay';
 import { safePlayVideo, reportPlaybackDiagnostic } from '../shared/playbackDiagnostics';
 import {
@@ -88,6 +96,7 @@ import MomentFinderPanel, {
 } from './MomentFinderPanel';
 
 type WorkflowState = 'ready' | 'recording' | 'review';
+type ToastVariant = 'success' | 'error' | 'warning' | 'info';
 type ThemePreference = 'dark' | 'light' | 'system';
 type DefaultDownloadMode = 'ask' | 'quick' | 'remaster';
 
@@ -97,6 +106,27 @@ interface ClipkiSettings {
   defaultSplitRatio: CompositionRatio;
   defaultCaptionColor: 'white' | 'black';
   enableRShortcut: boolean;
+}
+
+function generateUniqueClipTitle(
+  rawSourceTitle: string | undefined,
+  existingClips: SavedClip[],
+  excludeClipId?: string
+): string {
+  const base = (rawSourceTitle || '').trim() || 'Untitled Clip';
+  const existingTitles = new Set(
+    existingClips
+      .filter((c) => !excludeClipId || c.id !== excludeClipId)
+      .map((c) => (c.title || '').trim().toLowerCase())
+  );
+  if (!existingTitles.has(base.toLowerCase())) {
+    return base;
+  }
+  let suffix = 2;
+  while (existingTitles.has(`${base} (${suffix})`.toLowerCase())) {
+    suffix += 1;
+  }
+  return `${base} (${suffix})`;
 }
 
 const DEFAULT_SETTINGS: ClipkiSettings = {
@@ -222,6 +252,7 @@ export const OverlayApp: React.FC<OverlayAppProps> = ({
   const [captionColor, setCaptionColor] = useState<'white' | 'black'>('white');
   const [captionY, setCaptionY] = useState(72); // percentage from top (10 - 90)
   const [reviewRawDuration, setReviewRawDuration] = useState(0);
+  const [isTrimming, setIsTrimming] = useState(false);
   const [reviewTrimStart, setReviewTrimStart] = useState(0);
   const [reviewTrimEnd, setReviewTrimEnd] = useState(0);
   const [reviewTitle, setReviewTitle] = useState('');
@@ -250,6 +281,9 @@ export const OverlayApp: React.FC<OverlayAppProps> = ({
   const [isRendering, setIsRendering] = useState(false);
   const [renderProgress, setRenderProgress] = useState(0);
   const [renderError, setRenderError] = useState<string | null>(null);
+  const activeSaveSessionIdRef = useRef(0);
+  const pendingBgInterruptNoticeRef = useRef<'new' | 'edit' | null>(null);
+  const isSavingAnyClipRef = useRef(false);
   const [composedBlobUrl, setComposedBlobUrl] = useState<string | null>(null);
   const composedBlobUrlRef = useRef<string | null>(null);
   const [savedClipId, setSavedClipId] = useState<string | null>(null);
@@ -259,9 +293,17 @@ export const OverlayApp: React.FC<OverlayAppProps> = ({
   const [confirmRefresh, setConfirmRefresh] = useState(false);
   const [showSaveToast, setShowSaveToast] = useState(false);
   const [saveToastText, setSaveToastText] = useState('Clip saved to Library');
+  const [saveToastVariant, setSaveToastVariant] = useState<ToastVariant>('success');
   const saveToastTimerRef = useRef<number | null>(null);
+  const [showLibraryLimitModal, setShowLibraryLimitModal] = useState(false);
+  const [showExportQuotaModal, setShowExportQuotaModal] = useState(false);
+  const [proUpgradeFeature, setProUpgradeFeature] = useState<string | null>(null);
+
+  const openProUpgradePrompt = useCallback((featureName: string) => {
+    setProUpgradeFeature(featureName);
+  }, []);
   const [hasSeenOnboarding, setHasSeenOnboarding] = useState<boolean>(true);
-  const [showQualityFaq, setShowQualityFaq] = useState<boolean>(true);
+  const [showQualityFaq, setShowQualityFaq] = useState<boolean>(false);
   const [ytQualityLabel, setYtQualityLabel] = useState<string>('');
   const [settings, setSettings] = useState<ClipkiSettings>(DEFAULT_SETTINGS);
   const [systemPrefersLight, setSystemPrefersLight] = useState<boolean>(() => {
@@ -273,7 +315,9 @@ export const OverlayApp: React.FC<OverlayAppProps> = ({
   });
   const [confirmClearAll, setConfirmClearAll] = useState(false);
   const [authState, setAuthState] = useState<ExtensionAuthState>(DISCONNECTED_AUTH_STATE);
+  const [authLoading, setAuthLoading] = useState<boolean>(true);
   const [authCodeInput, setAuthCodeInput] = useState('');
+  const [showManualConnectCode, setShowManualConnectCode] = useState(false);
   const [authBusy, setAuthBusy] = useState(false);
 
   // Clipki 2.0 M1: Capability abstraction (Free default; DEV-only explicit override)
@@ -437,6 +481,7 @@ export const OverlayApp: React.FC<OverlayAppProps> = ({
   const [remasterProgress, setRemasterProgress] = useState(0);
   const [remasterResolution, setRemasterResolution] = useState<ExportResolution>('1080p');
   const [deblurPreset, setDeblurPreset] = useState<'balanced' | 'maximum'>('balanced');
+  const [downloadChoice, setDownloadChoice] = useState<'quick_1080p' | 'enhanced_1080p' | 'enhanced_2k'>('enhanced_1080p');
 
   // Clipki 2.0 M2: Export format & quality controls (Free defaults: 9:16, 1080p, 30fps, standard)
   const [exportAspectRatio, setExportAspectRatio] = useState<AspectRatioOption>('9:16');
@@ -586,16 +631,46 @@ export const OverlayApp: React.FC<OverlayAppProps> = ({
     };
   }, []);
 
+  // Re-sync auth & usage state when opening Settings or Library tab
+  useEffect(() => {
+    if (activeTab !== 'settings' && activeTab !== 'saved') return;
+    try {
+      if (typeof chrome !== 'undefined' && chrome.runtime?.sendMessage) {
+        chrome.runtime.sendMessage({ type: 'AUTH_GET_STATUS' }, (res: ExtensionAuthState | undefined) => {
+          setAuthLoading(false);
+          if (chrome.runtime.lastError || !res) return;
+          setAuthState(res);
+        });
+      } else {
+        setAuthLoading(false);
+      }
+    } catch {
+      setAuthLoading(false);
+    }
+  }, [activeTab]);
+
   // Load initial extension auth status from background service worker
   useEffect(() => {
     try {
       if (typeof chrome !== 'undefined' && chrome.runtime?.sendMessage) {
         chrome.runtime.sendMessage({ type: 'AUTH_GET_STATUS' }, (res: ExtensionAuthState | undefined) => {
-          if (chrome.runtime.lastError || !res) return;
+          setAuthLoading(false);
+          if (chrome.runtime.lastError || !res) {
+            setAuthState({
+              ...DISCONNECTED_AUTH_STATE,
+              backendReachable: false,
+              errorMessage: 'Unable to read extension session. Try reloading the tab.',
+            });
+            return;
+          }
           setAuthState(res);
         });
+      } else {
+        setAuthLoading(false);
       }
-    } catch {}
+    } catch {
+      setAuthLoading(false);
+    }
   }, []);
 
   // Listen for real-time RENDER_PROGRESS_UPDATE and AUTH_STATUS_CHANGED from background
@@ -676,7 +751,7 @@ export const OverlayApp: React.FC<OverlayAppProps> = ({
         playVideo: (video) => safePlayVideo(video, { context: 'moment-finder-preview' }),
         isAdPlaying: () => isYouTubeAdPlaying(document),
         onStatusChange: setPreviewStatus,
-        onBlocked: (reason) => triggerToast(reason),
+        onBlocked: (reason) => triggerToast(reason, 'error'),
       });
     }
     return momentPreviewControllerRef.current;
@@ -718,6 +793,10 @@ export const OverlayApp: React.FC<OverlayAppProps> = ({
   }, [videoState.videoId, cancelMomentFinderJob]);
 
   const handleFindMoments = useCallback(() => {
+    if (!capabilities.canUseMomentFinder) {
+      openProUpgradePrompt('Moment Finder');
+      return;
+    }
     if (
       momentFinderStatusRef.current === 'extracting' ||
       momentFinderStatusRef.current === 'transcribing' ||
@@ -746,7 +825,7 @@ export const OverlayApp: React.FC<OverlayAppProps> = ({
       signal: controller.signal,
       onStateUpdate: setMomentFinderState,
     });
-  }, [cancelMomentFinderJob, videoState.videoId]);
+  }, [cancelMomentFinderJob, videoState.videoId, capabilities.canUseMomentFinder, openProUpgradePrompt]);
 
   const handleSelectMoment = useCallback((idx: number) => {
     if (selectedMomentIndexRef.current !== idx) {
@@ -858,21 +937,22 @@ export const OverlayApp: React.FC<OverlayAppProps> = ({
 
       const activePlatform = videoState.platform || (videoState.isYouTube ? 'youtube' : 'unsupported');
       if ((activePlatform === 'twitch' || activePlatform === 'kick') && !capabilities.canUseMultiPlatform) {
-        triggerToast('Twitch & Kick clipping require Clipki Pro. Enable Pro in Settings → Developer Mode.');
+        triggerToast('Twitch & Kick clipping require Clipki Pro. Upgrade to Pro to unlock multi-platform clipping.', 'warning');
+        openProUpgradePrompt('Multi-Platform Clipping');
         return;
       }
 
       const ytVid = getActiveVideoElement();
       if (!ytVid) {
-        triggerToast('No active video player found on this page.');
+        triggerToast('No active video player found on this page.', 'error');
         return;
       }
       if ((ytVid as any).mediaKeys) {
-        triggerToast('DRM-protected streams cannot be recorded.');
+        triggerToast('DRM-protected streams cannot be recorded.', 'error');
         return;
       }
       if (ytVid.readyState < 1 && ytVid.videoWidth === 0) {
-        triggerToast('Video stream is not ready yet. Start playback and try again.');
+        triggerToast('Video stream is not ready yet. Start playback and try again.', 'warning');
         return;
       }
 
@@ -1027,7 +1107,11 @@ export const OverlayApp: React.FC<OverlayAppProps> = ({
         try {
           const session = directSessionRef.current;
           directSessionRef.current = null;
-          const rawBlob = await session.stop();
+          const rawStoppedBlob = await session.stop();
+          const rawBlob =
+            rawStoppedBlob && rawStoppedBlob.size > 0
+              ? await fixWebmDuration(rawStoppedBlob, Math.max(0.5, recordingElapsed || 1)).catch(() => rawStoppedBlob)
+              : rawStoppedBlob;
 
           if (!rawBlob || rawBlob.size === 0) {
             restoreSelectionBoxes();
@@ -1041,7 +1125,7 @@ export const OverlayApp: React.FC<OverlayAppProps> = ({
               frameRate: 0,
               errorMessage: 'Recorded output was empty or blocked by stream restrictions.',
             });
-            triggerToast('Recording failed: empty or DRM-restricted stream.');
+            triggerToast('Recording failed: empty or DRM-restricted stream.', 'error');
             return;
           }
 
@@ -1088,6 +1172,9 @@ export const OverlayApp: React.FC<OverlayAppProps> = ({
 
         // Reconstruct binary video Blob using robust dataUrl or arrayBuffer
         let rawBlob: Blob | null = await extractBlobFromTransfer(diagnostics || {});
+        if (rawBlob && rawBlob.size > 0) {
+          rawBlob = await fixWebmDuration(rawBlob, Math.max(0.5, diagnostics?.durationSeconds || recordingElapsed || 1)).catch(() => rawBlob);
+        }
 
         if (!rawBlob || rawBlob.size === 0) {
           // Fallback: query offscreen document directly
@@ -1151,11 +1238,12 @@ export const OverlayApp: React.FC<OverlayAppProps> = ({
     } catch {}
   }, []);
 
-  const triggerToast = useCallback((message: string) => {
+  const triggerToast = useCallback((message: string, variant: ToastVariant = 'info') => {
     if (saveToastTimerRef.current) window.clearTimeout(saveToastTimerRef.current);
     setSaveToastText(message);
+    setSaveToastVariant(variant);
     setShowSaveToast(true);
-    saveToastTimerRef.current = window.setTimeout(() => setShowSaveToast(false), 2800);
+    saveToastTimerRef.current = window.setTimeout(() => setShowSaveToast(false), 3200);
   }, []);
 
   const closeEditClip = useCallback(() => {
@@ -1170,9 +1258,13 @@ export const OverlayApp: React.FC<OverlayAppProps> = ({
     setIsSavingEdit(false);
     setEditRenderProgress(0);
     setEditRenderError(null);
-  }, []);
+  }, [capabilities.canEditClips, openProUpgradePrompt, triggerToast]);
 
   const handleStartEditClip = useCallback(async (clip: SavedClip) => {
+    if (!capabilities.canEditClips) {
+      openProUpgradePrompt('Clip Editing');
+      return;
+    }
     let rawBlob = clip.rawBlob;
     let frame1Val = clip.frame1 ?? null;
     let frame2Val = clip.frame2 ?? null;
@@ -1184,7 +1276,10 @@ export const OverlayApp: React.FC<OverlayAppProps> = ({
         frame2Val = record.frame2 ?? frame2Val;
       }
     }
-    if (!rawBlob) return;
+    if (!rawBlob) {
+      triggerToast('This clip cannot be edited because its source recording is unavailable.', 'warning');
+      return;
+    }
     if (editBlobUrlRef.current) {
       URL.revokeObjectURL(editBlobUrlRef.current);
       editBlobUrlRef.current = null;
@@ -1212,9 +1307,13 @@ export const OverlayApp: React.FC<OverlayAppProps> = ({
     setIsSavingEdit(false);
     setEditRenderProgress(0);
     setEditRenderError(null);
-  }, []);
+  }, [capabilities.canEditClips, openProUpgradePrompt, triggerToast]);
 
   const handleSaveEditedClip = useCallback(async () => {
+    if (!capabilities.canEditClips) {
+      openProUpgradePrompt('Clip Editing');
+      return;
+    }
     if (!editingClip || !editingClip.rawBlob || isSavingEdit) return;
     setIsSavingEdit(true);
     setEditRenderProgress(5);
@@ -1264,17 +1363,27 @@ export const OverlayApp: React.FC<OverlayAppProps> = ({
       branding: capabilities.canUseCustomBranding ? branding : undefined,
     };
 
+    const mySaveSessionId = ++activeSaveSessionIdRef.current;
+    pendingBgInterruptNoticeRef.current = null;
     try {
       setRenderFallbackPrompt(null);
       const compResult = await renderCompositionV2(
         editingClip.rawBlob,
         renderOptions,
-        (prog) => setEditRenderProgress(prog)
+        (prog) => {
+          if (activeSaveSessionIdRef.current === mySaveSessionId) {
+            setEditRenderProgress(prog);
+          }
+        }
       );
+
+      if (activeSaveSessionIdRef.current !== mySaveSessionId) {
+        return;
+      }
 
       if (!compResult || !compResult.highResBlob || compResult.highResBlob.size === 0) {
         setIsSavingEdit(false);
-        setEditRenderError('Failed to render updated clip');
+        setEditRenderError("Couldn't update your clip. Try again or discard and re-record.");
         return;
       }
 
@@ -1351,8 +1460,11 @@ export const OverlayApp: React.FC<OverlayAppProps> = ({
       );
 
       closeEditClip();
-      triggerToast('Clip updated in Library');
+      triggerToast('Clip updated in Library', 'success');
     } catch (err: any) {
+      if (activeSaveSessionIdRef.current !== mySaveSessionId) {
+        return;
+      }
       setIsSavingEdit(false);
       if (err instanceof UnsupportedEncoderConfigError) {
         setRenderFallbackPrompt({
@@ -1394,22 +1506,34 @@ export const OverlayApp: React.FC<OverlayAppProps> = ({
     if (workflowStateRef.current === 'review') {
       if (isRendering) return;
 
+      // Guard 1: Valid frame selection required (no silent full-screen fallback)
+      if (!hasValidSaveSelection(frame1, frame2)) {
+        const msg = 'Select at least Frame 1 on the video before saving.';
+        setRenderError(msg);
+        triggerToast(msg, 'warning');
+        return;
+      }
+
+      // Guard 2: Enforce Free/Pro library limit BEFORE expensive video rendering
+      const isUpdatingExisting = Boolean(
+        savedClipId && savedClips.some((c) => c.id === savedClipId)
+      );
+      if (
+        !canSaveNewClip({
+          savedCount: savedClips.length,
+          savedClipsMax: capabilities.savedClipsMax,
+          isUpdatingExisting,
+        })
+      ) {
+        setShowLibraryLimitModal(true);
+        return;
+      }
+
       setIsRendering(true);
       setRenderProgress(5);
       setRenderError(null);
 
-      // Honor single-frame mode: only invent default full-screen frame if neither frame was drawn
-      const hasAnyFrame = Boolean(frame1 || frame2);
-      const effectiveFrame1: FrameRegionSelection | null = hasAnyFrame
-        ? frame1
-        : {
-            id: 'frame1',
-            normalized: { x: 0, y: 0, width: 1, height: 1 },
-            contentBounds: { left: 0, top: 0, width: 1920, height: 1080, videoWidth: 1920, videoHeight: 1080 },
-            viewport: { width: window.innerWidth, height: window.innerHeight },
-            timestamp: Date.now(),
-            isComplete: true,
-          };
+      const effectiveFrame1: FrameRegionSelection | null = frame1 ?? frame2;
 
       const effectiveAspectRatio: AspectRatioOption = capabilities.allowedAspectRatios.includes(exportAspectRatio)
         ? exportAspectRatio
@@ -1427,7 +1551,7 @@ export const OverlayApp: React.FC<OverlayAppProps> = ({
         splitPercent,
         swapOrder,
         frame1: effectiveFrame1,
-        frame2: hasAnyFrame ? frame2 : null,
+        frame2: frame1 ? frame2 : null,
         captionText: captionText.trim() ? captionText.trim() : undefined,
         captionColor,
         captionY,
@@ -1444,6 +1568,8 @@ export const OverlayApp: React.FC<OverlayAppProps> = ({
         branding: capabilities.canUseCustomBranding ? branding : undefined,
       };
 
+      const mySaveSessionId = ++activeSaveSessionIdRef.current;
+      pendingBgInterruptNoticeRef.current = null;
       try {
         setRenderFallbackPrompt(null);
         let sourceBlob = rawRecordedBlobRef.current;
@@ -1460,30 +1586,38 @@ export const OverlayApp: React.FC<OverlayAppProps> = ({
         if (!compResult || hasUnsavedChanges) {
           if (!sourceBlob || sourceBlob.size === 0) {
             setIsRendering(false);
-            setRenderError('No recorded video available in memory to compose');
+            setRenderError('No recording found to save. Record a new clip in Studio and try again.');
             return;
           }
 
           compResult = await renderCompositionV2(
             sourceBlob,
             renderOptions,
-            (prog) => setRenderProgress(prog)
+            (prog) => {
+              if (activeSaveSessionIdRef.current === mySaveSessionId) {
+                setRenderProgress(prog);
+              }
+            }
           );
+          if (activeSaveSessionIdRef.current !== mySaveSessionId) {
+            return;
+          }
           lastComposedResultRef.current = compResult;
         }
 
         if (!compResult || !compResult.highResBlob || compResult.highResBlob.size === 0) {
           setIsRendering(false);
-          setRenderError('No recorded video available in memory to compose');
+          setRenderError('No recording found to save. Record a new clip in Studio and try again.');
           return;
         }
 
         setIsRendering(false);
 
         const newClipId = Date.now().toString();
+        const autoTitle = generateUniqueClipTitle(videoState.title, savedClips, savedClipId || undefined);
         const newClipRecord: SavedClipRecord = {
           id: newClipId,
-          title: reviewTitle.trim() || videoState.title || 'Untitled Clip',
+          title: autoTitle,
           duration: compResult.duration || recordingElapsed,
           thumbnailUrl: compResult.thumbnailDataUrl,
           savedAt: Date.now(),
@@ -1510,10 +1644,16 @@ export const OverlayApp: React.FC<OverlayAppProps> = ({
           qualityPreset: effectiveQuality,
         };
 
-        // Persist in IndexedDB (enforcing capability savedClipsMax limit)
+        // Persist in IndexedDB (enforcing capability savedClipsMax limit without silent pruning)
         try {
-          await saveClipRecord(newClipRecord, capabilities.savedClipsMax);
+          await saveClipRecord(newClipRecord, capabilities.savedClipsMax, {
+            rejectWhenFull: true,
+          });
         } catch (storageErr) {
+          if (storageErr instanceof LibraryLimitError) {
+            setShowLibraryLimitModal(true);
+            return;
+          }
           console.warn('Clipnu: IndexedDB save warning:', storageErr);
         }
 
@@ -1565,8 +1705,11 @@ export const OverlayApp: React.FC<OverlayAppProps> = ({
         setReviewTrimStart(0);
         setReviewTrimEnd(0);
 
-        triggerToast('Clip saved to Library');
+        triggerToast('Clip saved to Library', 'success');
       } catch (err: any) {
+        if (activeSaveSessionIdRef.current !== mySaveSessionId) {
+          return;
+        }
         setIsRendering(false);
         if (err instanceof UnsupportedEncoderConfigError) {
           setRenderFallbackPrompt({
@@ -1576,7 +1719,7 @@ export const OverlayApp: React.FC<OverlayAppProps> = ({
             requestedFps: err.requestedFps,
           });
         } else {
-          setRenderError(err?.message || 'Failed to render composition');
+          setRenderError(err?.message || "Couldn't save your clip. Try lowering export quality or closing heavy tabs, then retry.");
         }
       }
     }
@@ -1603,6 +1746,14 @@ export const OverlayApp: React.FC<OverlayAppProps> = ({
     setComposedUrl,
     restoreSelectionBoxes,
     triggerToast,
+    savedClipId,
+    savedClips,
+    capabilities,
+    exportAspectRatio,
+    exportResolution,
+    exportFps,
+    exportQuality,
+    branding,
   ]);
 
   const handleCancelAiCaptions = useCallback(() => {
@@ -1731,8 +1882,7 @@ export const OverlayApp: React.FC<OverlayAppProps> = ({
 
   const handleGenerateAiCaptions = useCallback(async (target: 'review' | 'edit') => {
     if (!capabilities.canUseAiCaptions) {
-      setAiCaptionPhase('error');
-      setAiCaptionError('AI Captions require Clipki Pro. Enable Pro in Settings → Developer Mode.');
+      openProUpgradePrompt('AI Subtitles');
       return;
     }
     if (isGeneratingAiCaptions) return;
@@ -1762,22 +1912,22 @@ export const OverlayApp: React.FC<OverlayAppProps> = ({
       const p = msg.payload;
       if (p.phase === 'initializing_runtime') {
         setAiCaptionPhase('initializing');
-        setAiCaptionProgressText('Initialising local Whisper runtime...');
+        setAiCaptionProgressText('Preparing caption generator...');
       } else if (p.phase === 'downloading') {
         setAiCaptionPhase('downloading');
         const pct = typeof p.overallBytesPercent === 'number' ? p.overallBytesPercent : p.progress;
         setAiCaptionProgressPct(typeof pct === 'number' ? pct : null);
         setAiCaptionProgressText(
-          typeof pct === 'number' ? `Downloading Whisper model (${pct}%)...` : 'Downloading Whisper model...'
+          typeof pct === 'number' ? `Generating captions... (${pct}%)` : 'Preparing caption generator...'
         );
       } else if (p.phase === 'loading_model') {
         setAiCaptionPhase('loading');
         setAiCaptionProgressPct(null);
-        setAiCaptionProgressText('Loading Whisper model...');
+        setAiCaptionProgressText('Loading caption generator...');
       } else if (p.phase === 'transcribing') {
         setAiCaptionPhase('transcribing');
         setAiCaptionProgressPct(null);
-        setAiCaptionProgressText(p.status || 'Transcribing speech locally...');
+        setAiCaptionProgressText('Generating captions...');
       }
     };
 
@@ -1814,7 +1964,7 @@ export const OverlayApp: React.FC<OverlayAppProps> = ({
         return;
       }
       if (!resp?.ok) {
-        throw new Error(resp?.error || 'Local Whisper transcription failed.');
+        throw new Error(resp?.error || 'Unable to generate captions.');
       }
 
       const words =
@@ -1849,17 +1999,14 @@ export const OverlayApp: React.FC<OverlayAppProps> = ({
         setHasUnsavedChanges(true);
       }
       setAiCaptionPhase('completed');
-      const alignLabel = resp.ctcAligned
-        ? 'CTC aligned'
-        : `fallback${resp.ctcError ? `: ${resp.ctcError}` : ''}`;
-      setAiCaptionProgressText(`${segments.length} caption segments ready (${alignLabel})`);
-      triggerToast(resp.ctcAligned ? 'AI captions generated (CTC synced)' : 'AI captions generated (fallback)');
+      setAiCaptionProgressText(`${segments.length} caption segments ready`);
+      triggerToast('AI Subtitles ready', 'success');
     } catch (err: any) {
       if (aiCaptionTargetRef.current !== target) return;
-      const msg = err?.message || 'AI caption generation failed.';
+      const msg = err?.message || 'Unable to generate captions.';
       const friendly =
         !navigator.onLine && /fetch|network|download/i.test(msg)
-          ? 'Offline mode: download the Whisper model once while online before transcribing offline.'
+          ? 'Offline mode: connect to the internet once to prepare caption generation.'
           : msg;
       setAiCaptionPhase('error');
       setAiCaptionError(friendly);
@@ -1891,6 +2038,11 @@ export const OverlayApp: React.FC<OverlayAppProps> = ({
   }, []);
 
   const handleClearAllClips = useCallback(async () => {
+    if (capabilities.plan !== 'pro') {
+      setConfirmClearAll(false);
+      openProUpgradePrompt('Clear All Library');
+      return;
+    }
     for (const clip of savedClips) {
       try {
         await deleteSavedClipRecord(clip.id);
@@ -1904,8 +2056,8 @@ export const OverlayApp: React.FC<OverlayAppProps> = ({
     setSavedClips([]);
     setActivePlayingClip(null);
     setConfirmClearAll(false);
-    triggerToast('Library cleared');
-  }, [savedClips, triggerToast]);
+    triggerToast('Library cleared', 'info');
+  }, [capabilities.plan, openProUpgradePrompt, savedClips, triggerToast]);
 
   const handlePlayClip = useCallback(async (clip: SavedClip) => {
     let previewBlob: Blob | undefined = clip.previewBlob;
@@ -1941,41 +2093,22 @@ export const OverlayApp: React.FC<OverlayAppProps> = ({
     return found?.videoBlob || found?.previewBlob || null;
   }, []);
 
-  const executeDownload = useCallback(async (
-    clip: SavedClip,
-    blob: Blob,
-    tag = '',
-    mode: 'quick' | 'remaster' = 'quick'
-  ): Promise<ExportAttemptResult> => {
-    const exportAttemptId =
-      typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
-        ? crypto.randomUUID()
-        : `exp_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
-
-    const sanitizedTitle = (clip.title || 'clipnu-clip')
-      .replace(/[^a-zA-Z0-9_\-\s]/g, '')
-      .trim()
-      .replace(/\s+/g, '-');
-    let isMp4 = blob.type?.includes('mp4') || clip.mimeType?.includes('mp4') || false;
-    if (!isMp4 && blob.size >= 8) {
-      try {
-        const slice = await blob.slice(0, 16).arrayBuffer();
-        const b = new Uint8Array(slice);
-        // 'ftyp' box indicator in ISO base media file format
-        if (b[4] === 0x66 && b[5] === 0x74 && b[6] === 0x79 && b[7] === 0x70) {
-          isMp4 = true;
-        }
-      } catch {}
+  const reserveExportQuotaSlot = useCallback(async (): Promise<{
+    allowed: boolean;
+    reservationId?: string | null;
+    quotaExceeded?: boolean;
+  }> => {
+    if (
+      isFreeExportQuotaExhausted({
+        monthlyExportsMax: capabilities.monthlyExportsMax,
+        exportsUsed: authState.usage?.exportsUsed,
+        exportsRemaining: authState.usage?.exportsRemaining,
+      })
+    ) {
+      setShowExportQuotaModal(true);
+      return { allowed: false, quotaExceeded: true };
     }
-    const ext = isMp4 ? 'mp4' : 'webm';
-    const tagSuffix = tag ? `-${tag}` : '';
-    const filename = `${sanitizedTitle || 'clipki'}-${clip.id}${tagSuffix}.${ext}`;
 
-    const downloadBlob = isMp4 && !blob.type?.includes('mp4')
-      ? new Blob([blob], { type: 'video/mp4' })
-      : blob;
-
-    // Reserve backend export quota before downloading (authoritative server-side enforcement)
     const quotaReserve = await new Promise<{
       allowed: boolean;
       reservationId?: string | null;
@@ -2000,23 +2133,29 @@ export const OverlayApp: React.FC<OverlayAppProps> = ({
     });
 
     if (!quotaReserve.allowed) {
-      const msg =
-        quotaReserve.errorMessage ||
-        'Free monthly export limit reached. Upgrade to Pro for unlimited exports.';
+      if (quotaReserve.quotaExceeded) {
+        setShowExportQuotaModal(true);
+        return { allowed: false, quotaExceeded: true };
+      }
+      const msg = quotaReserve.errorMessage || 'Unable to verify export quota.';
       setRenderError(msg);
-      triggerToast(msg);
-      return {
-        exportAttemptId,
-        clipId: clip.id,
-        mode,
-        status: 'failed',
-        completedAt: Date.now(),
-        errorMessage: msg,
-      };
+      triggerToast(msg, 'error');
+      return { allowed: false };
     }
 
-    const reservationId = quotaReserve.reservationId ?? null;
-    const finalizeQuota = (committed: boolean) => {
+    return {
+      allowed: true,
+      reservationId: quotaReserve.reservationId ?? null,
+    };
+  }, [
+    capabilities.monthlyExportsMax,
+    authState.usage?.exportsUsed,
+    authState.usage?.exportsRemaining,
+    triggerToast,
+  ]);
+
+  const finalizeExportQuotaSlot = useCallback(
+    (reservationId: string | null | undefined, committed: boolean) => {
       if (!reservationId) return;
       try {
         chrome.runtime.sendMessage({
@@ -2024,6 +2163,66 @@ export const OverlayApp: React.FC<OverlayAppProps> = ({
           payload: { reservationId },
         });
       } catch {}
+    },
+    []
+  );
+
+  const executeDownload = useCallback(async (
+    clip: SavedClip,
+    blob: Blob,
+    tag = '',
+    mode: 'quick' | 'remaster' = 'quick',
+    preReservedId?: string | null
+  ): Promise<ExportAttemptResult> => {
+    const exportAttemptId =
+      typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
+        ? crypto.randomUUID()
+        : `exp_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
+
+    const sanitizedTitle = (clip.title || 'clipki-clip')
+      .replace(/[^a-zA-Z0-9_\-\s]/g, '')
+      .trim()
+      .replace(/\s+/g, '-');
+    let isMp4 = blob.type?.includes('mp4') || clip.mimeType?.includes('mp4') || false;
+    if (!isMp4 && blob.size >= 8) {
+      try {
+        const slice = await blob.slice(0, 16).arrayBuffer();
+        const b = new Uint8Array(slice);
+        // 'ftyp' box indicator in ISO base media file format
+        if (b[4] === 0x66 && b[5] === 0x74 && b[6] === 0x79 && b[7] === 0x70) {
+          isMp4 = true;
+        }
+      } catch {}
+    }
+    const ext = isMp4 ? 'mp4' : 'webm';
+    const tagSuffix = tag ? `-${tag}` : '';
+    const filename = `${sanitizedTitle || 'clipki'}-${clip.id}${tagSuffix}.${ext}`;
+
+    const downloadBlob = isMp4 && !blob.type?.includes('mp4')
+      ? new Blob([blob], { type: 'video/mp4' })
+      : blob;
+
+    // Reserve backend export quota before downloading (unless already reserved pre-remaster)
+    let reservationId: string | null = preReservedId ?? null;
+    if (preReservedId === undefined) {
+      const reserveResult = await reserveExportQuotaSlot();
+      if (!reserveResult.allowed) {
+        return {
+          exportAttemptId,
+          clipId: clip.id,
+          mode,
+          status: 'failed',
+          completedAt: Date.now(),
+          errorMessage: reserveResult.quotaExceeded
+            ? 'Free monthly export limit reached.'
+            : 'Unable to verify export quota.',
+        };
+      }
+      reservationId = reserveResult.reservationId ?? null;
+    }
+
+    const finalizeQuota = (committed: boolean) => {
+      finalizeExportQuotaSlot(reservationId, committed);
     };
 
     // Zero-copy same-origin blob: URL download (avoids base64 FileReader copy and 64 MiB IPC limit)
@@ -2052,7 +2251,7 @@ export const OverlayApp: React.FC<OverlayAppProps> = ({
         const reader = new FileReader();
         reader.onerror = () => {
           console.warn('Clipnu: FileReader error for download:', reader.error);
-          setRenderError('Failed to prepare clip for download');
+          setRenderError("Couldn't prepare this clip for download. Try again or choose Quick Export (1080p).");
           finalizeQuota(false);
           resolve({ exportAttemptId, clipId: clip.id, mode, status: 'failed', completedAt: Date.now(), errorMessage: 'FileReader failed' });
         };
@@ -2083,7 +2282,7 @@ export const OverlayApp: React.FC<OverlayAppProps> = ({
               }
             );
           } else {
-            setRenderError('Failed to encode clip for download');
+            setRenderError("Couldn't prepare this clip for download. Try again or choose Quick Export (1080p).");
             finalizeQuota(false);
             resolve({ exportAttemptId, clipId: clip.id, mode, status: 'failed', completedAt: Date.now(), errorMessage: 'Failed to encode' });
           }
@@ -2091,14 +2290,18 @@ export const OverlayApp: React.FC<OverlayAppProps> = ({
         reader.readAsDataURL(downloadBlob);
       } catch (readErr) {
         console.warn('Clipnu: FileReader error for download:', readErr);
-        setRenderError('Failed to prepare clip for download');
+        setRenderError("Couldn't prepare this clip for download. Try again or choose Quick Export (1080p).");
         finalizeQuota(false);
         resolve({ exportAttemptId, clipId: clip.id, mode, status: 'failed', completedAt: Date.now(), errorMessage: 'FileReader exception' });
       }
     });
-  }, []);
+  }, [reserveExportQuotaSlot, finalizeExportQuotaSlot]);
 
   const handleBatchDelete = useCallback(async (ids: string[]) => {
+    if (!capabilities.canBatchExport) {
+      openProUpgradePrompt('Bulk Selection & Delete');
+      return;
+    }
     for (const id of ids) {
       await deleteSavedClipRecord(id);
     }
@@ -2112,8 +2315,8 @@ export const OverlayApp: React.FC<OverlayAppProps> = ({
       return prev.filter((c) => !idSet.has(c.id));
     });
     setActivePlayingClip((prev) => (prev && idSet.has(prev.id) ? null : prev));
-    triggerToast(`Deleted ${ids.length} clip${ids.length === 1 ? '' : 's'}`);
-  }, [triggerToast]);
+    triggerToast(`Deleted ${ids.length} clip${ids.length === 1 ? '' : 's'}`, 'info');
+  }, [capabilities.canBatchExport, openProUpgradePrompt, triggerToast]);
 
   const handleCancelBatchExport = useCallback(() => {
     if (batchAbortRef.current) {
@@ -2121,8 +2324,20 @@ export const OverlayApp: React.FC<OverlayAppProps> = ({
     }
   }, []);
 
-  const handleBatchExport = useCallback(async (ids: string[], mode: 'quick' | 'remaster') => {
-    if (!capabilities.canBatchExport || isBatchExporting || ids.length === 0) return;
+  const handleBatchExport = useCallback(async (ids: string[], config: BatchExportUiConfig) => {
+    if (!capabilities.canBatchExport) {
+      openProUpgradePrompt('Batch ZIP Export');
+      return;
+    }
+    if (isBatchExporting || ids.length === 0) return;
+
+    const effectiveResolution =
+      config.resolution === '2k' && capabilities.allowedResolutions.includes('2k') ? '2k' : '1080p';
+    const effectiveDeblur = capabilities.canUseAdvancedDeblur ? config.deblurPreset : 'balanced';
+    const effectiveFps = capabilities.allowedFps.includes(config.fps) ? config.fps : 30;
+    const effectiveQuality = capabilities.allowedQualityPresets.includes(config.quality)
+      ? config.quality
+      : 'standard';
 
     const ac = new AbortController();
     batchAbortRef.current = ac;
@@ -2134,14 +2349,17 @@ export const OverlayApp: React.FC<OverlayAppProps> = ({
       currentClipTitle: 'Starting...',
       clipProgress: 0,
       overallProgress: 0,
-      phase: mode === 'remaster' ? 'remastering' : 'preparing',
+      phase: config.mode === 'remaster' ? 'remastering' : 'preparing',
     });
 
     try {
       const { zipBlob, zipFilename, result } = await runBatchExport({
         clipIds: ids,
-        mode,
-        deblurPreset,
+        mode: config.mode,
+        resolution: effectiveResolution,
+        fps: effectiveFps,
+        quality: effectiveQuality,
+        deblurPreset: effectiveDeblur,
         signal: ac.signal,
         onProgress: (prog) => setBatchProgress(prog),
       });
@@ -2208,7 +2426,7 @@ export const OverlayApp: React.FC<OverlayAppProps> = ({
     }
     setComposedUrl(null);
     setHasUnsavedChanges(true);
-    triggerToast(`Applied preset: ${preset.name}`);
+    triggerToast(`Applied preset: ${preset.name}`, 'success');
   }, [capabilities, updateBranding, setComposedUrl, triggerToast]);
 
   const handleSaveCurrentPreset = useCallback(async () => {
@@ -2239,10 +2457,21 @@ export const OverlayApp: React.FC<OverlayAppProps> = ({
     setPresets(updated);
     setNewPresetName('');
     setShowPresetSaveRow(false);
-    triggerToast(`Preset "${trimmed}" saved`);
+    triggerToast(`Preset "${trimmed}" saved`, 'success');
   }, [capabilities.canUsePresets, newPresetName, compositionRatio, splitPercent, swapOrder, exportAspectRatio, captionColor, captionY, branding, settings.defaultDownloadMode, deblurPreset, exportResolution, exportFps, exportQuality, triggerToast]);
 
   const handleDownloadClip = useCallback(async (clip: SavedClip) => {
+    if (
+      isFreeExportQuotaExhausted({
+        monthlyExportsMax: capabilities.monthlyExportsMax,
+        exportsUsed: authState.usage?.exportsUsed,
+        exportsRemaining: authState.usage?.exportsRemaining,
+      })
+    ) {
+      setShowExportQuotaModal(true);
+      return;
+    }
+
     if (settings.defaultDownloadMode === 'quick') {
       const blob = await getClipBlob(clip);
       if (blob) {
@@ -2251,11 +2480,17 @@ export const OverlayApp: React.FC<OverlayAppProps> = ({
       return;
     }
     if (settings.defaultDownloadMode === 'remaster') {
+      const reserveResult = await reserveExportQuotaSlot();
+      if (!reserveResult.allowed) {
+        return;
+      }
+      const preReservedId = reserveResult.reservationId ?? null;
       setDownloadTargetClip(clip);
       setIsRemastering(true);
       setRemasterProgress(5);
       const blob = await getClipBlob(clip);
       if (!blob) {
+        finalizeExportQuotaSlot(preReservedId, false);
         setIsRemastering(false);
         setDownloadTargetClip(null);
         return;
@@ -2267,9 +2502,9 @@ export const OverlayApp: React.FC<OverlayAppProps> = ({
           (prog) => setRemasterProgress(prog),
           { resolution: '1080p', sharpness }
         );
-        executeDownload(clip, enhancedBlob, '1080p-remastered');
+        await executeDownload(clip, enhancedBlob, '1080p-remastered', 'remaster', preReservedId);
       } catch {
-        executeDownload(clip, blob, '');
+        await executeDownload(clip, blob, '', 'quick', preReservedId);
       } finally {
         setIsRemastering(false);
         setDownloadTargetClip(null);
@@ -2279,24 +2514,50 @@ export const OverlayApp: React.FC<OverlayAppProps> = ({
     setDownloadTargetClip(clip);
     setIsRemastering(false);
     setRemasterProgress(0);
-  }, [settings.defaultDownloadMode, getClipBlob, executeDownload, deblurPreset]);
+  }, [
+    capabilities.monthlyExportsMax,
+    authState.usage?.exportsUsed,
+    authState.usage?.exportsRemaining,
+    settings.defaultDownloadMode,
+    getClipBlob,
+    executeDownload,
+    deblurPreset,
+    reserveExportQuotaSlot,
+    finalizeExportQuotaSlot,
+  ]);
 
   const handleQuickDownload = useCallback(async () => {
     if (!downloadTargetClip) return;
     const clip = downloadTargetClip;
+    const reserveResult = await reserveExportQuotaSlot();
+    if (!reserveResult.allowed) {
+      setDownloadTargetClip(null);
+      return;
+    }
     setDownloadTargetClip(null);
     const blob = await getClipBlob(clip);
     if (blob) {
-      executeDownload(clip, blob, '');
+      await executeDownload(clip, blob, '', 'quick', reserveResult.reservationId ?? null);
+    } else {
+      finalizeExportQuotaSlot(reserveResult.reservationId ?? null, false);
     }
-  }, [downloadTargetClip, getClipBlob, executeDownload]);
+  }, [downloadTargetClip, getClipBlob, executeDownload, reserveExportQuotaSlot, finalizeExportQuotaSlot]);
 
   const handleRemasterDownload = useCallback(async (res: ExportResolution = '1080p') => {
     if (!downloadTargetClip || isRemastering) return;
     if (!capabilities.allowedResolutions.includes(res)) return;
+
+    const reserveResult = await reserveExportQuotaSlot();
+    if (!reserveResult.allowed) {
+      setDownloadTargetClip(null);
+      return;
+    }
+    const preReservedId = reserveResult.reservationId ?? null;
+
     const clip = downloadTargetClip;
     const blob = await getClipBlob(clip);
     if (!blob) {
+      finalizeExportQuotaSlot(preReservedId, false);
       setDownloadTargetClip(null);
       return;
     }
@@ -2308,11 +2569,10 @@ export const OverlayApp: React.FC<OverlayAppProps> = ({
 
     const effectiveDeblur = capabilities.canUseAdvancedDeblur ? deblurPreset : 'balanced';
     const sharpness = effectiveDeblur === 'maximum' ? 1.45 : 1.05;
-    const targetFps: ExportFps = clip.fps && capabilities.allowedFps.includes(clip.fps) ? clip.fps : 30;
-    const targetQuality: ExportQualityPreset =
-      clip.qualityPreset && capabilities.allowedQualityPresets.includes(clip.qualityPreset)
-        ? clip.qualityPreset
-        : 'studio';
+    const targetFps: ExportFps = capabilities.allowedFps.includes(exportFps) ? exportFps : 30;
+    const targetQuality: ExportQualityPreset = capabilities.allowedQualityPresets.includes(exportQuality)
+      ? exportQuality
+      : 'standard';
 
     try {
       const enhancedBlob = await remasterVideo(
@@ -2326,9 +2586,10 @@ export const OverlayApp: React.FC<OverlayAppProps> = ({
           sharpness,
         }
       );
-      await executeDownload(clip, enhancedBlob, `${res}-remastered`, 'remaster');
+      await executeDownload(clip, enhancedBlob, `${res}-remastered`, 'remaster', preReservedId);
       setDownloadTargetClip(null);
     } catch (err) {
+      finalizeExportQuotaSlot(preReservedId, false);
       if (err instanceof UnsupportedEncoderConfigError) {
         setRenderFallbackPrompt({
           message: err.message,
@@ -2344,7 +2605,7 @@ export const OverlayApp: React.FC<OverlayAppProps> = ({
     } finally {
       setIsRemastering(false);
     }
-  }, [downloadTargetClip, isRemastering, capabilities, deblurPreset, getClipBlob, executeDownload]);
+  }, [downloadTargetClip, isRemastering, capabilities, deblurPreset, exportFps, exportQuality, getClipBlob, executeDownload]);
 
   // Pause underlying YouTube player while modal is open, and intercept hotkeys from triggering YouTube
   useEffect(() => {
@@ -2423,7 +2684,13 @@ export const OverlayApp: React.FC<OverlayAppProps> = ({
   }, [workflowState]);
 
   // Modal focus trapping & restoration for Playback and Download dialogs
-  const isAnyModalOpen = Boolean(activePlayingClip || downloadTargetClip);
+  const isAnyModalOpen = Boolean(
+    activePlayingClip ||
+      downloadTargetClip ||
+      showLibraryLimitModal ||
+      showExportQuotaModal ||
+      proUpgradeFeature
+  );
   useEffect(() => {
     if (!isAnyModalOpen) {
       const prev = previousFocusRef.current;
@@ -2460,6 +2727,21 @@ export const OverlayApp: React.FC<OverlayAppProps> = ({
     }, 20);
 
     const handleTrapKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && proUpgradeFeature) {
+        e.preventDefault();
+        setProUpgradeFeature(null);
+        return;
+      }
+      if (e.key === 'Escape' && showExportQuotaModal) {
+        e.preventDefault();
+        setShowExportQuotaModal(false);
+        return;
+      }
+      if (e.key === 'Escape' && showLibraryLimitModal) {
+        e.preventDefault();
+        setShowLibraryLimitModal(false);
+        return;
+      }
       if (e.key === 'Escape' && downloadTargetClip && !isRemastering) {
         e.preventDefault();
         e.stopPropagation();
@@ -2490,6 +2772,42 @@ export const OverlayApp: React.FC<OverlayAppProps> = ({
       window.removeEventListener('keydown', handleTrapKeyDown, true);
     };
   }, [isAnyModalOpen, activePlayingClip, downloadTargetClip, isRemastering]);
+
+  // Safeguard clip rendering against Chrome background-tab rAF/rVFC suspension
+  useEffect(() => {
+    isSavingAnyClipRef.current = isRendering || isSavingEdit;
+  }, [isRendering, isSavingEdit]);
+
+  useEffect(() => {
+    const BG_INTERRUPT_MSG =
+      'Clip processing was interrupted because Clipki was moved to the background. Keep this tab active while saving your clip.';
+
+    const handleVisibilityChange = () => {
+      if (document.hidden && isSavingAnyClipRef.current && !pendingBgInterruptNoticeRef.current) {
+        pendingBgInterruptNoticeRef.current = isSavingEdit ? 'edit' : 'new';
+        activeSaveSessionIdRef.current += 1;
+        lastComposedResultRef.current = null;
+        setIsRendering(false);
+        setRenderProgress(0);
+        setIsSavingEdit(false);
+        setEditRenderProgress(0);
+      } else if (!document.hidden && pendingBgInterruptNoticeRef.current) {
+        const interruptedTarget = pendingBgInterruptNoticeRef.current;
+        pendingBgInterruptNoticeRef.current = null;
+        if (interruptedTarget === 'edit') {
+          setEditRenderError(BG_INTERRUPT_MSG);
+        } else {
+          setRenderError(BG_INTERRUPT_MSG);
+        }
+        triggerToast(BG_INTERRUPT_MSG, 'warning');
+      }
+    };
+
+    document.addEventListener('visibilitychange', handleVisibilityChange);
+    return () => {
+      document.removeEventListener('visibilitychange', handleVisibilityChange);
+    };
+  }, [isSavingEdit, triggerToast]);
 
   // Global Keyboard Shortcut: 'R' key toggle between READY and RECORDING (ignore Ctrl/Cmd/Alt combos)
   useEffect(() => {
@@ -2661,7 +2979,16 @@ export const OverlayApp: React.FC<OverlayAppProps> = ({
               <div className="clipnu-settings-section">
                 <h3 className="clipnu-settings-heading">Account</h3>
                 <div className="clipnu-settings-card">
-                  {authState.status === 'connected' ? (
+                  {authLoading && authState.status === 'disconnected' ? (
+                    <div className="clipnu-settings-row">
+                      <div className="clipnu-settings-label-col">
+                        <span className="clipnu-settings-label">Checking account connection...</span>
+                        <span className="clipnu-settings-sub">
+                          Verifying session and usage with Clipki server
+                        </span>
+                      </div>
+                    </div>
+                  ) : authState.status === 'connected' ? (
                     <>
                       <div className="clipnu-settings-row">
                         <div className="clipnu-settings-label-col">
@@ -2675,19 +3002,20 @@ export const OverlayApp: React.FC<OverlayAppProps> = ({
                               : `${authState.usage?.exportsUsed ?? 0}/${capabilities.monthlyExportsMax} this month`}{' '}
                             • Library: {savedClips.length}/{capabilities.savedClipsMax}
                           </span>
+                          <span className="clipnu-settings-sub">
+                            {authState.backendReachable === false
+                              ? 'Server unreachable — using cached session'
+                              : authState.lastVerifiedAt
+                                ? `Last synced: ${new Date(authState.lastVerifiedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`
+                                : 'Synced'}
+                          </span>
                         </div>
                         <div className="clipnu-auth-actions">
                           {capabilities.plan === 'free' && (
                             <button
                               type="button"
                               className="clipnu-settings-secondary-btn"
-                              onClick={() => {
-                                window.open(
-                                  `${DEFAULT_WEBSITE_BASE_URL}/pricing`,
-                                  '_blank',
-                                  'noopener,noreferrer'
-                                );
-                              }}
+                              onClick={() => openProUpgradePrompt('Clipki Pro')}
                             >
                               Upgrade
                             </button>
@@ -2699,35 +3027,16 @@ export const OverlayApp: React.FC<OverlayAppProps> = ({
                             onClick={() => {
                               setAuthBusy(true);
                               chrome.runtime.sendMessage(
-                                { type: 'AUTH_REFRESH_SESSION' },
-                                (res: ExtensionAuthState | undefined) => {
-                                  setAuthBusy(false);
-                                  if (!chrome.runtime.lastError && res) {
-                                    setAuthState(res);
-                                  }
-                                }
-                              );
-                            }}
-                          >
-                            {authBusy ? '...' : 'Refresh'}
-                          </button>
-                          <button
-                            type="button"
-                            className="clipnu-settings-secondary-btn"
-                            disabled={authBusy}
-                            onClick={() => {
-                              setAuthBusy(true);
-                              chrome.runtime.sendMessage(
                                 { type: 'AUTH_DISCONNECT' },
                                 (res: ExtensionAuthState | undefined) => {
                                   setAuthBusy(false);
                                   setAuthState(res || DISCONNECTED_AUTH_STATE);
-                                  triggerToast('Account disconnected.');
+                                  triggerToast('Signed out.', 'info');
                                 }
                               );
                             }}
                           >
-                            Disconnect
+                            Sign out
                           </button>
                         </div>
                       </div>
@@ -2739,12 +3048,162 @@ export const OverlayApp: React.FC<OverlayAppProps> = ({
                     <>
                       <div className="clipnu-settings-row stacked">
                         <div className="clipnu-settings-label-col">
-                          <span className="clipnu-settings-label">Connect Clipki Account</span>
+                          <span className="clipnu-settings-label">Clipki Account</span>
                           <span className="clipnu-settings-sub">
-                            Plan: FREE • Exports: {authState.usage?.exportsUsed ?? 0}/6 this month • Library: {savedClips.length}/{capabilities.savedClipsMax}
+                            Free Plan · {savedClips.length}/{capabilities.savedClipsMax} clips ·{' '}
+                            {authState.backendReachable === false
+                              ? 'Offline'
+                              : `${authState.usage?.exportsUsed ?? 0}/6 exports`}
                           </span>
                         </div>
                         <div className="clipnu-auth-actions">
+                          <button
+                            type="button"
+                            className="clipnu-save-clip-btn"
+                            style={{ padding: '7px 14px', fontSize: '12px' }}
+                            onClick={() => {
+                              window.open(
+                                `${DEFAULT_WEBSITE_BASE_URL}/login`,
+                                '_blank',
+                                'noopener,noreferrer'
+                              );
+                            }}
+                          >
+                            Sign in
+                          </button>
+                          <button
+                            type="button"
+                            className="clipnu-settings-secondary-btn"
+                            onClick={() => openProUpgradePrompt('Clipki Pro')}
+                          >
+                            Upgrade to Pro
+                          </button>
+                          {authState.backendReachable === false && (
+                            <button
+                              type="button"
+                              className="clipnu-settings-secondary-btn"
+                              disabled={authBusy}
+                              onClick={() => {
+                                setAuthBusy(true);
+                                chrome.runtime.sendMessage(
+                                  { type: 'AUTH_REFRESH_SESSION' },
+                                  (res: ExtensionAuthState | undefined) => {
+                                    setAuthBusy(false);
+                                    if (!chrome.runtime.lastError && res) {
+                                      setAuthState(res);
+                                    }
+                                  }
+                                );
+                              }}
+                            >
+                              {authBusy ? '...' : 'Retry'}
+                            </button>
+                          )}
+                        </div>
+                      </div>
+
+                      <div className="clipnu-settings-divider" />
+
+                      <div className="clipnu-settings-row stacked">
+                        <button
+                          type="button"
+                          className="clipnu-manual-code-toggle"
+                          aria-expanded={showManualConnectCode}
+                          onClick={() => setShowManualConnectCode((v) => !v)}
+                        >
+                          <span>{showManualConnectCode ? 'Hide manual connection' : 'Having trouble connecting?'}</span>
+                        </button>
+
+                        {showManualConnectCode && (
+                          <div style={{ marginTop: '6px' }}>
+                            <p className="clipnu-settings-hint" style={{ marginBottom: '6px' }}>
+                              Enter a connection code from the Clipki website (Account page).
+                            </p>
+                            <div className="clipnu-auth-code-row">
+                            <input
+                              type="text"
+                              className="clipnu-auth-code-input"
+                              placeholder="Enter connection code"
+                              value={authCodeInput}
+                              onChange={(e) => setAuthCodeInput(e.target.value)}
+                              onKeyDown={(e) => {
+                                e.stopPropagation();
+                                if (e.key === 'Enter' && authCodeInput.trim() && !authBusy) {
+                                  e.preventDefault();
+                                  setAuthBusy(true);
+                                  chrome.runtime.sendMessage(
+                                    {
+                                      type: 'AUTH_CONNECT_WITH_CODE',
+                                      payload: { code: authCodeInput.trim() },
+                                    },
+                                    (res: ExtensionAuthState | undefined) => {
+                                      setAuthBusy(false);
+                                      if (chrome.runtime.lastError || !res) {
+                                        setAuthState((prev) => ({
+                                          ...prev,
+                                          status: 'error',
+                                          errorMessage: 'Unable to reach Clipki background service. Reload tab and retry.',
+                                        }));
+                                        return;
+                                      }
+                                      setAuthState(res);
+                                      if (res.status === 'connected') {
+                                        setAuthCodeInput('');
+                                        setShowManualConnectCode(false);
+                                        triggerToast('Clipki account connected.', 'success');
+                                      }
+                                    }
+                                  );
+                                }
+                              }}
+                              onKeyUp={(e) => e.stopPropagation()}
+                              aria-label="Extension connection code"
+                            />
+                            <button
+                              type="button"
+                              className="clipnu-settings-secondary-btn"
+                              disabled={authBusy || !authCodeInput.trim()}
+                              onClick={() => {
+                                setAuthBusy(true);
+                                chrome.runtime.sendMessage(
+                                  {
+                                    type: 'AUTH_CONNECT_WITH_CODE',
+                                    payload: { code: authCodeInput.trim() },
+                                  },
+                                  (res: ExtensionAuthState | undefined) => {
+                                    setAuthBusy(false);
+                                    if (chrome.runtime.lastError || !res) {
+                                      setAuthState((prev) => ({
+                                        ...prev,
+                                        status: 'error',
+                                        errorMessage: 'Unable to reach Clipki background service. Reload tab and retry.',
+                                      }));
+                                      return;
+                                    }
+                                    setAuthState(res);
+                                    if (res.status === 'connected') {
+                                      setAuthCodeInput('');
+                                      setShowManualConnectCode(false);
+                                      triggerToast('Clipki account connected.', 'success');
+                                    }
+                                  }
+                                );
+                              }}
+                            >
+                              {authBusy ? 'Connecting...' : 'Connect'}
+                            </button>
+                            </div>
+                          </div>
+                        )}
+                      </div>
+
+                      {authState.status === 'device_limit' && (
+                        <div className="clipnu-device-limit-box" role="alert">
+                          <p className="clipnu-auth-error">
+                            <strong>Pro Active on Another Device:</strong>{' '}
+                            {authState.activeDeviceLabel || 'Another Chrome installation'}.
+                            Release the previous device on your Clipki Account page to transfer Pro here.
+                          </p>
                           <button
                             type="button"
                             className="clipnu-settings-secondary-btn"
@@ -2756,69 +3215,12 @@ export const OverlayApp: React.FC<OverlayAppProps> = ({
                               );
                             }}
                           >
-                            Open Website Account
-                          </button>
-                          <button
-                            type="button"
-                            className="clipnu-settings-secondary-btn"
-                            onClick={() => {
-                              window.open(
-                                `${DEFAULT_WEBSITE_BASE_URL}/pricing`,
-                                '_blank',
-                                'noopener,noreferrer'
-                              );
-                            }}
-                          >
-                            Upgrade to Pro
+                            Manage / Release Device
                           </button>
                         </div>
-                      </div>
+                      )}
 
-                      <div className="clipnu-settings-divider" />
-
-                      <div className="clipnu-settings-row stacked">
-                        <span className="clipnu-settings-sub">
-                          Or paste the one-time connection code from your account page:
-                        </span>
-                        <div className="clipnu-auth-code-row">
-                          <input
-                            type="text"
-                            className="clipnu-auth-code-input"
-                            placeholder="ckc_..."
-                            value={authCodeInput}
-                            onChange={(e) => setAuthCodeInput(e.target.value)}
-                            aria-label="Extension connection code"
-                          />
-                          <button
-                            type="button"
-                            className="clipnu-settings-secondary-btn"
-                            disabled={authBusy || !authCodeInput.trim()}
-                            onClick={() => {
-                              setAuthBusy(true);
-                              chrome.runtime.sendMessage(
-                                {
-                                  type: 'AUTH_CONNECT_WITH_CODE',
-                                  payload: { code: authCodeInput.trim() },
-                                },
-                                (res: ExtensionAuthState | undefined) => {
-                                  setAuthBusy(false);
-                                  if (!chrome.runtime.lastError && res) {
-                                    setAuthState(res);
-                                    if (res.status === 'connected') {
-                                      setAuthCodeInput('');
-                                      triggerToast('Clipki account connected.');
-                                    }
-                                  }
-                                }
-                              );
-                            }}
-                          >
-                            {authBusy ? 'Linking...' : 'Connect'}
-                          </button>
-                        </div>
-                      </div>
-
-                      {authState.errorMessage && (
+                      {authState.status !== 'device_limit' && authState.errorMessage && (
                         <p className="clipnu-auth-error">{authState.errorMessage}</p>
                       )}
                     </>
@@ -2863,8 +3265,8 @@ export const OverlayApp: React.FC<OverlayAppProps> = ({
                     <div className="clipnu-m3-segmented">
                       {([
                         { id: 'ask', label: 'Ask' },
-                        { id: 'quick', label: 'Quick 1080p' },
-                        { id: 'remaster', label: 'Remaster' },
+                        { id: 'quick', label: 'Quick Export (1080p)' },
+                        { id: 'remaster', label: 'Enhanced Export' },
                       ] as const).map((opt) => (
                         <button
                           key={opt.id}
@@ -2898,71 +3300,29 @@ export const OverlayApp: React.FC<OverlayAppProps> = ({
 
                   <div className="clipnu-settings-divider" />
 
-                  <div className="clipnu-settings-row">
+                  <div className="clipnu-settings-row stacked">
                     <span className="clipnu-settings-label">Default Caption Style</span>
-                    <div className="clipnu-m3-segmented" style={{ width: '146px' }}>
+                    <div className="clipnu-m3-segmented">
                       <button
                         type="button"
                         className={`clipnu-m3-segment-btn ${settings.defaultCaptionColor === 'white' ? 'selected' : ''}`}
                         onClick={() => updateSettings({ defaultCaptionColor: 'white' })}
                       >
-                        <span className="clipnu-color-swatch white" />
-                        <span>Light</span>
+                        Light
                       </button>
                       <button
                         type="button"
                         className={`clipnu-m3-segment-btn ${settings.defaultCaptionColor === 'black' ? 'selected' : ''}`}
                         onClick={() => updateSettings({ defaultCaptionColor: 'black' })}
                       >
-                        <span className="clipnu-color-swatch black" />
-                        <span>Dark</span>
+                        Dark
                       </button>
                     </div>
                   </div>
                 </div>
               </div>
 
-              {/* 3. Controls & Shortcuts */}
-              <div className="clipnu-settings-section">
-                <h3 className="clipnu-settings-heading">Controls & Shortcuts</h3>
-                <div className="clipnu-settings-card">
-                  <div className="clipnu-settings-row">
-                    <div className="clipnu-settings-label-col">
-                      <span className="clipnu-settings-label">Quick Record Key (R)</span>
-                      <span className="clipnu-settings-sub">Press R to start or stop recording</span>
-                    </div>
-                    <button
-                      type="button"
-                      role="switch"
-                      aria-checked={settings.enableRShortcut}
-                      className={`clipnu-switch ${settings.enableRShortcut ? 'on' : ''}`}
-                      onClick={() => updateSettings({ enableRShortcut: !settings.enableRShortcut })}
-                      aria-label="Toggle R keyboard shortcut"
-                    >
-                      <span className="clipnu-switch-thumb" />
-                    </button>
-                  </div>
-
-                  <div className="clipnu-settings-divider" />
-
-                  <div className="clipnu-shortcuts-list">
-                    <div className="clipnu-shortcut-item">
-                      <span>Start / Stop recording</span>
-                      <kbd className="clipnu-kbd-inline">R</kbd>
-                    </div>
-                    <div className="clipnu-shortcut-item">
-                      <span>Cancel selection / Close modal</span>
-                      <kbd className="clipnu-kbd-inline">Esc</kbd>
-                    </div>
-                    <div className="clipnu-shortcut-item">
-                      <span>Zoom & pan frame</span>
-                      <kbd className="clipnu-kbd-inline">Double-click</kbd>
-                    </div>
-                  </div>
-                </div>
-              </div>
-
-              {/* 4. Storage & Guide */}
+              {/* 3. Storage & Help */}
               <div className="clipnu-settings-section">
                 <h3 className="clipnu-settings-heading">Storage & Help</h3>
                 <div className="clipnu-settings-card">
@@ -2971,23 +3331,15 @@ export const OverlayApp: React.FC<OverlayAppProps> = ({
                       <span className="clipnu-settings-label">Local Library</span>
                       <span className="clipnu-settings-sub">{savedClips.length} / {capabilities.savedClipsMax} clips stored locally</span>
                     </div>
-                    {confirmClearAll ? (
-                      <div className="clipnu-discard-confirm-group">
-                        <button
-                          type="button"
-                          className="clipnu-settings-danger-btn"
-                          onClick={handleClearAllClips}
-                        >
-                          Confirm
-                        </button>
-                        <button
-                          type="button"
-                          className="clipnu-settings-secondary-btn"
-                          onClick={() => setConfirmClearAll(false)}
-                        >
-                          Cancel
-                        </button>
-                      </div>
+                    {capabilities.plan !== 'pro' ? (
+                      <button
+                        type="button"
+                        className="clipnu-settings-secondary-btn"
+                        onClick={() => openProUpgradePrompt('Clear All Library')}
+                        title="Pro feature — Clear All Library"
+                      >
+                        Clear All (Pro)
+                      </button>
                     ) : (
                       <button
                         type="button"
@@ -3071,24 +3423,22 @@ export const OverlayApp: React.FC<OverlayAppProps> = ({
                   Clipki v{extensionVersion} · 100% local browser processing — zero data collected.
                 </p>
 
-                <div className="clipnu-feedback-box">
+                <div className="clipnu-feedback-box prominent">
+                  <div className="clipnu-feedback-copy">
+                    <span className="clipnu-feedback-title">Help us improve Clipki</span>
+                    <p className="clipnu-feedback-sub">
+                      Report bugs, request features, or share feedback directly with our team.
+                    </p>
+                  </div>
                   <a
                     href="https://clipki.sahiluxd.com/contact"
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="clipnu-feedback-cta"
+                    className="clipnu-feedback-cta-btn"
                     title="Open Clipki feedback and contact page"
                   >
-                    <span className="clipnu-feedback-icon" aria-hidden="true">
-                      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round">
-                        <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" />
-                      </svg>
-                    </span>
-                    <span className="clipnu-feedback-label">Give feedback</span>
+                    Give Feedback
                   </a>
-                  <p className="clipnu-feedback-sub">
-                    Share bugs, ideas, or feature requests on the Clipki contact page.
-                  </p>
                 </div>
               </div>
             </section>
@@ -3120,22 +3470,6 @@ export const OverlayApp: React.FC<OverlayAppProps> = ({
                   </div>
                 </div>
 
-                {/* Interaction Tip Above Preview */}
-                <div className="clipnu-preview-interaction-hint" style={{ marginBottom: '12px', marginTop: 0 }}>
-                  <span className="hint-icon" aria-hidden="true">
-                  <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#4ade80" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                    <circle cx="12" cy="12" r="10" />
-                    <line x1="12" y1="16" x2="12" y2="12" />
-                    <line x1="12" y1="8" x2="12.01" y2="8" />
-                  </svg>
-                </span>
-                  {editFrame1 && editFrame2 ? (
-                    <span>Drag the divider to resize frames. <strong>Double-click</strong> any frame to zoom & scale.</span>
-                  ) : (
-                    <span><strong>Double-click</strong> the frame to zoom & scale.</span>
-                  )}
-                </div>
-
                 {/* Phone Mockup Preview */}
                 <div className="clipnu-review-phone-wrap">
                   <PhonePreview
@@ -3162,6 +3496,7 @@ export const OverlayApp: React.FC<OverlayAppProps> = ({
                     initialDuration={editingClip.duration}
                     trimStart={editTrimStart}
                     trimEnd={editTrimEnd}
+                    trimmingActive={isTrimming}
                     onDurationLoaded={(dur) => {
                       setEditRawDuration(dur);
                       setEditTrimEnd((prev) => (prev <= 0 || prev > dur ? dur : prev));
@@ -3172,7 +3507,51 @@ export const OverlayApp: React.FC<OverlayAppProps> = ({
                   />
                 </div>
 
-                {/* M2 Aspect Ratio Selector in Library Edit */}
+                {/* Interaction Tip Directly Below Preview */}
+                <div className="clipnu-preview-interaction-hint">
+                  <span className="hint-icon" aria-hidden="true">
+                    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#B6FF00" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                      <circle cx="12" cy="12" r="10" />
+                      <line x1="12" y1="16" x2="12" y2="12" />
+                      <line x1="12" y1="8" x2="12.01" y2="8" />
+                    </svg>
+                  </span>
+                  {editFrame1 && editFrame2 ? (
+                    <span>Drag the divider to resize frames. <strong>Double-click</strong> any frame to zoom &amp; scale.</span>
+                  ) : (
+                    <span><strong>Double-click</strong> the frame to zoom &amp; scale.</span>
+                  )}
+                </div>
+
+                {/* Filmstrip Trim Timeline (Library Edit — Step 2, above Aspect Ratio) */}
+                {editRawDuration > 0.5 && (
+                  <FilmstripTrimTimeline
+                    videoUrl={editBlobUrl}
+                    duration={editRawDuration}
+                    trimStart={editTrimStart}
+                    trimEnd={editTrimEnd}
+                    locked={!capabilities.canEditClips}
+                    onLockedClick={() => openProUpgradePrompt('Video Trimming')}
+                    onTrimStart={() => {
+                      if (!capabilities.canEditClips) {
+                        openProUpgradePrompt('Video Trimming');
+                        return;
+                      }
+                      setIsTrimming(true);
+                    }}
+                    onTrimEnd={() => setIsTrimming(false)}
+                    onChange={(nextStart, nextEnd) => {
+                      if (!capabilities.canEditClips) {
+                        openProUpgradePrompt('Video Trimming');
+                        return;
+                      }
+                      setEditTrimStart(nextStart);
+                      setEditTrimEnd(nextEnd);
+                    }}
+                  />
+                )}
+
+                {/* Aspect Ratio Selector in Library Edit (Step 3) */}
                 <div className="clipnu-m2-export-card">
                   <div className="clipnu-m2-row">
                     <span className="clipnu-control-label" style={{ marginBottom: 0 }}>Aspect Ratio</span>
@@ -3183,10 +3562,22 @@ export const OverlayApp: React.FC<OverlayAppProps> = ({
                           <button
                             key={ar}
                             type="button"
-                            disabled={!allowed}
                             className={`clipnu-m2-pill-btn ${editAspectRatio === ar ? 'active' : ''} ${!allowed ? 'locked' : ''}`}
-                            onClick={() => allowed && setEditAspectRatio(ar)}
-                            title={allowed ? `Export in ${ar}` : `Pro feature (${ar})`}
+                            onClick={() => {
+                              if (!allowed) {
+                                openProUpgradePrompt(`Aspect Ratio (${ar})`);
+                                return;
+                              }
+                              setEditAspectRatio(ar);
+                            }}
+                            title={
+                              ({
+                                '9:16': 'Vertical (9:16) — Shorts, Reels, TikTok',
+                                '1:1': 'Square (1:1) — Instagram, LinkedIn, X',
+                                '4:5': 'Portrait (4:5) — Instagram & Facebook feeds',
+                                '16:9': 'Widescreen (16:9) — YouTube & web',
+                              } as const)[ar] + (allowed ? '' : ' (Pro)')
+                            }
                           >
                             <span>{ar}</span>
                             {!allowed && <span className="clipnu-pro-pill">Pro</span>}
@@ -3197,88 +3588,63 @@ export const OverlayApp: React.FC<OverlayAppProps> = ({
                   </div>
                 </div>
 
-                {/* Start / End Trim Bar */}
-                {editRawDuration > 0.5 && (
-                  <div className="clipnu-trim-card">
-                    <div className="clipnu-trim-header">
-                      <span className="clipnu-control-label" style={{ marginBottom: 0 }}>Trim Clip</span>
-                      <span className="clipnu-trim-summary">
-                        {editTrimStart.toFixed(1)}s – {editTrimEnd.toFixed(1)}s ({Math.max(0.2, editTrimEnd - editTrimStart).toFixed(1)}s)
-                      </span>
-                    </div>
-                    <div className="clipnu-trim-sliders">
-                      <label className="clipnu-trim-slider-row">
-                        <span>Start</span>
-                        <input
-                          type="range"
-                          min={0}
-                          max={Math.max(0, editTrimEnd - 0.5)}
-                          step={0.1}
-                          value={editTrimStart}
-                          onChange={(e) => setEditTrimStart(parseFloat(e.target.value))}
-                        />
-                      </label>
-                      <label className="clipnu-trim-slider-row">
-                        <span>End</span>
-                        <input
-                          type="range"
-                          min={Math.min(editRawDuration, editTrimStart + 0.5)}
-                          max={editRawDuration}
-                          step={0.1}
-                          value={editTrimEnd}
-                          onChange={(e) => setEditTrimEnd(parseFloat(e.target.value))}
-                        />
-                      </label>
-                    </div>
-                  </div>
-                )}
-
-                {/* Editable Clip Title */}
-                <div className="clipnu-title-field">
-                  <label className="clipnu-control-label" htmlFor="clipki-edit-title">Clip Title</label>
-                  <input
-                    id="clipki-edit-title"
-                    type="text"
-                    className="clipnu-title-input"
-                    value={editTitle}
-                    placeholder="Untitled Clip"
-                    onChange={(e) => setEditTitle(e.target.value)}
-                    onKeyDown={(e) => e.stopPropagation()}
-                    onKeyUp={(e) => e.stopPropagation()}
-                  />
-                </div>
-
                 {/* M3 One-Click AI Captions Card (Library Edit) */}
                 <div className="clipnu-ai-cta-card">
-                  <button
-                    type="button"
-                    className="clipnu-ai-shimmer-btn"
-                    disabled={isGeneratingAiCaptions}
-                    onClick={() => handleGenerateAiCaptions('edit')}
-                  >
-                    <span>✨ {editAiCaptions ? 'Regenerate AI Captions' : 'Generate Captions with AI'}</span>
-                    {!capabilities.canUseAiCaptions && <span className="clipnu-pro-badge">PRO</span>}
-                  </button>
-                  {isGeneratingAiCaptions && aiCaptionTargetRef.current === 'edit' && (
-                    <div className="clipnu-ai-status-row">
-                      <span>{aiCaptionProgressText || 'Generating captions...'}</span>
-                      <button type="button" className="clipnu-ai-mini-btn" onClick={handleCancelAiCaptions}>
-                        Cancel
-                      </button>
-                    </div>
-                  )}
-                  {editAiCaptions && !isGeneratingAiCaptions && (
-                    <>
-                      <div className="clipnu-ai-status-row">
-                        <span>✅ {editAiCaptions.segments.length} synced AI caption segments</span>
-                        <button type="button" className="clipnu-ai-mini-btn" onClick={() => handleRemoveAiCaptions('edit')}>
-                          Remove AI Captions
+                  {isGeneratingAiCaptions && aiCaptionTargetRef.current === 'edit' ? (
+                    <div className="clipnu-ai-generating-box" role="status" aria-live="polite">
+                      <div className="clipnu-ai-generating-top">
+                        <span>
+                          {aiCaptionProgressText || 'Generating captions...'}
+                          {typeof aiCaptionProgressPct === 'number' ? ` ${aiCaptionProgressPct}%` : ''}
+                        </span>
+                        <button type="button" className="clipnu-ai-mini-btn" onClick={handleCancelAiCaptions}>
+                          Cancel
                         </button>
+                      </div>
+                      <div className="clipnu-render-progress-track">
+                        <div
+                          className="clipnu-render-progress-fill"
+                          style={{ width: `${typeof aiCaptionProgressPct === 'number' ? aiCaptionProgressPct : 45}%` }}
+                        />
+                      </div>
+                    </div>
+                  ) : editAiCaptions ? (
+                    <>
+                      <div className="clipnu-ai-complete-row">
+                        <div className="clipnu-ai-complete-info">
+                          <span className="clipnu-ai-complete-title">AI Subtitles ready</span>
+                          <span className="clipnu-ai-complete-sub">Check captions on the clip preview.</span>
+                        </div>
+                        <div className="clipnu-ai-complete-actions">
+                          <button
+                            type="button"
+                            className="clipnu-ai-mini-btn"
+                            onClick={() => handleGenerateAiCaptions('edit')}
+                          >
+                            Regenerate
+                          </button>
+                          <button
+                            type="button"
+                            className="clipnu-ai-mini-btn"
+                            onClick={() => handleRemoveAiCaptions('edit')}
+                          >
+                            Remove
+                          </button>
+                        </div>
                       </div>
                       {renderCaptionStyleSection('edit', editCaptionStyle)}
                     </>
+                  ) : (
+                    <button
+                      type="button"
+                      className={capabilities.canUseAiCaptions ? 'clipnu-ai-shimmer-btn' : 'clipnu-ai-locked-btn'}
+                      onClick={() => handleGenerateAiCaptions('edit')}
+                    >
+                      <span>✨ Generate AI Subtitles</span>
+                      {!capabilities.canUseAiCaptions && <span className="clipnu-pro-badge">PRO</span>}
+                    </button>
                   )}
-                  {aiCaptionPhase === 'error' && aiCaptionError && (
+                  {aiCaptionPhase === 'error' && aiCaptionError && capabilities.canUseAiCaptions && (
                     <div className="clipnu-ai-error-box">
                       <span>{aiCaptionError}</span>
                       <button type="button" className="clipnu-ai-mini-btn" onClick={() => handleGenerateAiCaptions('edit')}>
@@ -3291,7 +3657,7 @@ export const OverlayApp: React.FC<OverlayAppProps> = ({
               {/* Caption Input & Color Selector Row */}
                 <div className="clipnu-review-caption-row">
                   <div className="clipnu-caption-col">
-                    <label className="clipnu-control-label">Edit Caption (optional)</label>
+                    <label className="clipnu-control-label">Edit Title Banner (optional)</label>
                     <textarea
                       className="clipnu-caption-textarea"
                       placeholder="Type here"
@@ -3302,12 +3668,12 @@ export const OverlayApp: React.FC<OverlayAppProps> = ({
                       rows={2}
                     />
                     <span className="clipnu-helper-text">
-                      Drag caption on preview to make adjustment
+                      Shows a static text bar on your clip. Drag on preview to move.
                     </span>
                   </div>
 
                 <div className="clipnu-color-col">
-                  <label className="clipnu-control-label">Caption style</label>
+                  <label className="clipnu-control-label">Banner style</label>
                   <div className="clipnu-m3-segmented">
                     <button
                       type="button"
@@ -3348,39 +3714,59 @@ export const OverlayApp: React.FC<OverlayAppProps> = ({
                   </div>
                 )}
 
-                <div className="clipnu-review-bottom-actions">
-                  <button
-                    type="button"
-                    className="clipnu-review-refresh-btn"
-                    onClick={closeEditClip}
-                    disabled={isSavingEdit}
-                  >
-                    <span>Cancel</span>
-                  </button>
-
-                  {isSavingEdit ? (
-                    <div className="clipnu-rendering-status-row">
-                      <span className="clipnu-btn-spinner" />
-                      <span>Updating 1080×1920... {editRenderProgress}%</span>
+                {isSavingEdit ? (
+                  <div className="clipnu-rendering-progress-card" role="status" aria-live="polite">
+                    <div className="clipnu-rendering-progress-header">
+                      <span>Updating... {editRenderProgress}%</span>
                     </div>
-                  ) : (
+                    <div className="clipnu-render-progress-track">
+                      <div
+                        className="clipnu-render-progress-fill"
+                        style={{ width: `${editRenderProgress}%` }}
+                      />
+                    </div>
+                  </div>
+                ) : (
+                  <div className="clipnu-review-bottom-actions balanced-50-50">
+                    <button
+                      type="button"
+                      className="clipnu-review-refresh-btn"
+                      onClick={closeEditClip}
+                    >
+                      <span>Cancel</span>
+                    </button>
+
                     <button
                       type="button"
                       className="clipnu-save-clip-btn"
                       onClick={handleSaveEditedClip}
-                      disabled={isSavingEdit}
                     >
                       Save Changes
                     </button>
-                  )}
-                </div>
+                  </div>
+                )}
               </section>
             ) : (
               /* STATE D: SAVED CLIPS TAB */
               <SavedClipsView
                 savedClips={savedClips}
                 maxClips={capabilities.savedClipsMax}
+                monthlyExportsMax={capabilities.monthlyExportsMax}
+                exportsUsed={authState.usage?.exportsUsed ?? 0}
+                onUpgradeClick={() => {
+                  window.open(
+                    `${DEFAULT_WEBSITE_BASE_URL}/pricing`,
+                    '_blank',
+                    'noopener,noreferrer'
+                  );
+                }}
                 canBatchExport={capabilities.canBatchExport}
+                canEditClips={capabilities.canEditClips}
+                allowedResolutions={capabilities.allowedResolutions}
+                allowedFps={capabilities.allowedFps}
+                allowedQualityPresets={capabilities.allowedQualityPresets}
+                canUseAdvancedDeblur={capabilities.canUseAdvancedDeblur}
+                onUpgradeFeature={openProUpgradePrompt}
                 isBatchExporting={isBatchExporting}
                 batchProgress={batchProgress}
                 batchNotice={batchNotice}
@@ -3402,7 +3788,7 @@ export const OverlayApp: React.FC<OverlayAppProps> = ({
                   {frame1 && frame2 && (
                     <button
                       type="button"
-                      className="clipnu-swap-frames-btn"
+                      className="clipnu-swap-btn"
                       onClick={() => {
                         setSwapOrder((prev) => !prev);
                         setComposedUrl(null);
@@ -3413,29 +3799,7 @@ export const OverlayApp: React.FC<OverlayAppProps> = ({
                       ⇅ Swap
                     </button>
                   )}
-                  {captureDiagnostics.blobSize && captureDiagnostics.blobSize > 0 && (
-                    <span className="clipnu-review-specs-tag" title="Recorded WebM video blob in memory">
-                      {(captureDiagnostics.blobSize / (1024 * 1024)).toFixed(1)} MB • {captureDiagnostics.mimeType?.split(';')[0]?.replace('video/', '')}
-                      {captureDiagnostics.playbackVerified ? ' ✓ Playable' : ''}
-                    </span>
-                  )}
                 </div>
-              </div>
-
-              {/* Clean User Tip Above Preview */}
-              <div className="clipnu-preview-interaction-hint" style={{ marginBottom: '12px', marginTop: 0 }}>
-                <span className="hint-icon" aria-hidden="true">
-                  <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#4ade80" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                    <circle cx="12" cy="12" r="10" />
-                    <line x1="12" y1="16" x2="12" y2="12" />
-                    <line x1="12" y1="8" x2="12.01" y2="8" />
-                  </svg>
-                </span>
-                {frame1 && frame2 ? (
-                  <span>Drag the divider to resize frames. <strong>Double-click</strong> any frame to zoom & scale.</span>
-                ) : (
-                  <span><strong>Double-click</strong> the frame to zoom & scale.</span>
-                )}
               </div>
 
               {/* Phone Mockup Preview in Center */}
@@ -3480,6 +3844,7 @@ export const OverlayApp: React.FC<OverlayAppProps> = ({
                   initialDuration={captureDiagnostics.blobDuration || recordingElapsed}
                   trimStart={reviewTrimStart}
                   trimEnd={reviewTrimEnd}
+                  trimmingActive={isTrimming}
                   onDurationLoaded={(dur) => {
                     setReviewRawDuration(dur);
                     setReviewTrimEnd((prev) => (prev <= 0 || prev > dur ? dur : prev));
@@ -3490,7 +3855,63 @@ export const OverlayApp: React.FC<OverlayAppProps> = ({
                 />
               </div>
 
-              {/* Clipki 2.0 M2: Aspect Ratio, Resolution, FPS & Quality Controls */}
+              {/* Interaction Tip Directly Below Preview */}
+              <div className="clipnu-preview-interaction-hint">
+                <span className="hint-icon" aria-hidden="true">
+                  <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#B6FF00" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                    <circle cx="12" cy="12" r="10" />
+                    <line x1="12" y1="16" x2="12" y2="12" />
+                    <line x1="12" y1="8" x2="12.01" y2="8" />
+                  </svg>
+                </span>
+                {frame1 && frame2 ? (
+                  <span>Drag the divider to resize frames. <strong>Double-click</strong> any frame to zoom &amp; scale.</span>
+                ) : (
+                  <span><strong>Double-click</strong> the frame to zoom &amp; scale.</span>
+                )}
+              </div>
+
+              {/* Filmstrip Trim Timeline (Studio Review — Step 2, always visible when duration > 0.5s) */}
+              {(() => {
+                const effectiveDur =
+                  reviewRawDuration > 0.5
+                    ? reviewRawDuration
+                    : captureDiagnostics.blobDuration || recordingElapsed || 0;
+                if (effectiveDur <= 0.5) return null;
+                const effectiveEnd =
+                  reviewTrimEnd > 0.5 && reviewTrimEnd <= effectiveDur ? reviewTrimEnd : effectiveDur;
+                return (
+                  <FilmstripTrimTimeline
+                    videoUrl={recordedBlobUrl}
+                    duration={effectiveDur}
+                    trimStart={reviewTrimStart}
+                    trimEnd={effectiveEnd}
+                    locked={!capabilities.canEditClips}
+                    onLockedClick={() => openProUpgradePrompt('Video Trimming')}
+                    onTrimStart={() => {
+                      if (!capabilities.canEditClips) {
+                        openProUpgradePrompt('Video Trimming');
+                        return;
+                      }
+                      setIsTrimming(true);
+                    }}
+                    onTrimEnd={() => setIsTrimming(false)}
+                    onChange={(nextStart, nextEnd) => {
+                      if (!capabilities.canEditClips) {
+                        openProUpgradePrompt('Video Trimming');
+                        return;
+                      }
+                      setReviewRawDuration((prev) => (prev > 0.5 ? prev : effectiveDur));
+                      setReviewTrimStart(nextStart);
+                      setReviewTrimEnd(nextEnd);
+                      setComposedUrl(null);
+                      setHasUnsavedChanges(true);
+                    }}
+                  />
+                );
+              })()}
+
+              {/* Aspect Ratio Selector (Step 3; Resolution, FPS & Quality in Download) */}
               <div className="clipnu-m2-export-card">
                 <div className="clipnu-m2-row">
                   <span className="clipnu-control-label" style={{ marginBottom: 0 }}>Aspect Ratio</span>
@@ -3501,10 +3922,12 @@ export const OverlayApp: React.FC<OverlayAppProps> = ({
                         <button
                           key={ar}
                           type="button"
-                          disabled={!allowed}
                           className={`clipnu-m2-pill-btn ${exportAspectRatio === ar ? 'active' : ''} ${!allowed ? 'locked' : ''}`}
                           onClick={() => {
-                            if (!allowed) return;
+                            if (!allowed) {
+                              openProUpgradePrompt(`Aspect Ratio (${ar})`);
+                              return;
+                            }
                             setExportAspectRatio(ar);
                             setComposedUrl(null);
                             setHasUnsavedChanges(true);
@@ -3518,182 +3941,65 @@ export const OverlayApp: React.FC<OverlayAppProps> = ({
                     })}
                   </div>
                 </div>
-
-                <div className="clipnu-m2-row">
-                  <span className="clipnu-control-label" style={{ marginBottom: 0 }}>Resolution</span>
-                  <div className="clipnu-m2-pills">
-                    {(['1080p', '2k'] as ExportResolution[]).map((resOpt) => {
-                      const allowed = capabilities.allowedResolutions.includes(resOpt);
-                      return (
-                        <button
-                          key={resOpt}
-                          type="button"
-                          disabled={!allowed}
-                          className={`clipnu-m2-pill-btn ${exportResolution === resOpt ? 'active' : ''} ${!allowed ? 'locked' : ''}`}
-                          onClick={() => {
-                            if (!allowed) return;
-                            setExportResolution(resOpt);
-                            setComposedUrl(null);
-                            setHasUnsavedChanges(true);
-                          }}
-                          title={allowed ? `Export in ${resOpt.toUpperCase()}` : 'Pro feature (2K QHD)'}
-                        >
-                          <span>{resOpt === '2k' ? '2K QHD' : '1080p'}</span>
-                          {!allowed && <span className="clipnu-pro-pill">Pro</span>}
-                        </button>
-                      );
-                    })}
-                  </div>
-                </div>
-
-                <div className="clipnu-m2-row">
-                  <span className="clipnu-control-label" style={{ marginBottom: 0 }}>Frame Rate</span>
-                  <div className="clipnu-m2-pills">
-                    {([30, 60] as ExportFps[]).map((fpsOpt) => {
-                      const allowed = capabilities.allowedFps.includes(fpsOpt);
-                      return (
-                        <button
-                          key={fpsOpt}
-                          type="button"
-                          disabled={!allowed}
-                          className={`clipnu-m2-pill-btn ${exportFps === fpsOpt ? 'active' : ''} ${!allowed ? 'locked' : ''}`}
-                          onClick={() => {
-                            if (!allowed) return;
-                            setExportFps(fpsOpt);
-                            setComposedUrl(null);
-                            setHasUnsavedChanges(true);
-                          }}
-                          title={allowed ? `Export at ${fpsOpt} FPS` : 'Pro feature (60 FPS)'}
-                        >
-                          <span>{fpsOpt} FPS</span>
-                          {!allowed && <span className="clipnu-pro-pill">Pro</span>}
-                        </button>
-                      );
-                    })}
-                  </div>
-                </div>
-
-                <div className="clipnu-m2-row">
-                  <span className="clipnu-control-label" style={{ marginBottom: 0 }}>Quality</span>
-                  <div className="clipnu-m2-pills">
-                    {(['standard', 'high', 'studio'] as ExportQualityPreset[]).map((qOpt) => {
-                      const allowed = capabilities.allowedQualityPresets.includes(qOpt);
-                      return (
-                        <button
-                          key={qOpt}
-                          type="button"
-                          disabled={!allowed}
-                          className={`clipnu-m2-pill-btn ${exportQuality === qOpt ? 'active' : ''} ${!allowed ? 'locked' : ''}`}
-                          onClick={() => {
-                            if (!allowed) return;
-                            setExportQuality(qOpt);
-                            setComposedUrl(null);
-                            setHasUnsavedChanges(true);
-                          }}
-                          title={allowed ? `${qOpt} bitrate preset` : `Pro feature (${qOpt})`}
-                        >
-                          <span style={{ textTransform: 'capitalize' }}>{qOpt}</span>
-                          {!allowed && <span className="clipnu-pro-pill">Pro</span>}
-                        </button>
-                      );
-                    })}
-                  </div>
-                </div>
-              </div>
-
-              {/* Start / End Trim Bar */}
-              {reviewRawDuration > 0.5 && (
-                <div className="clipnu-trim-card">
-                  <div className="clipnu-trim-header">
-                    <span className="clipnu-control-label" style={{ marginBottom: 0 }}>Trim Clip</span>
-                    <span className="clipnu-trim-summary">
-                      {reviewTrimStart.toFixed(1)}s – {reviewTrimEnd.toFixed(1)}s ({Math.max(0.2, reviewTrimEnd - reviewTrimStart).toFixed(1)}s)
-                    </span>
-                  </div>
-                  <div className="clipnu-trim-sliders">
-                    <label className="clipnu-trim-slider-row">
-                      <span>Start</span>
-                      <input
-                        type="range"
-                        min={0}
-                        max={Math.max(0, reviewTrimEnd - 0.5)}
-                        step={0.1}
-                        value={reviewTrimStart}
-                        onChange={(e) => {
-                          setReviewTrimStart(parseFloat(e.target.value));
-                          setComposedUrl(null);
-                          setHasUnsavedChanges(true);
-                        }}
-                      />
-                    </label>
-                    <label className="clipnu-trim-slider-row">
-                      <span>End</span>
-                      <input
-                        type="range"
-                        min={Math.min(reviewRawDuration, reviewTrimStart + 0.5)}
-                        max={reviewRawDuration}
-                        step={0.1}
-                        value={reviewTrimEnd}
-                        onChange={(e) => {
-                          setReviewTrimEnd(parseFloat(e.target.value));
-                          setComposedUrl(null);
-                          setHasUnsavedChanges(true);
-                        }}
-                      />
-                    </label>
-                  </div>
-                </div>
-              )}
-
-              {/* Editable Clip Title */}
-              <div className="clipnu-title-field">
-                <label className="clipnu-control-label" htmlFor="clipki-review-title">Clip Title</label>
-                <input
-                  id="clipki-review-title"
-                  type="text"
-                  className="clipnu-title-input"
-                  value={reviewTitle}
-                  placeholder="Untitled Clip"
-                  onChange={(e) => setReviewTitle(e.target.value)}
-                  onKeyDown={(e) => e.stopPropagation()}
-                  onKeyUp={(e) => e.stopPropagation()}
-                />
               </div>
 
               {/* M3 One-Click AI Captions Card (Review) */}
               <div className="clipnu-ai-cta-card">
-                <button
-                  type="button"
-                  className="clipnu-ai-shimmer-btn"
-                  disabled={isGeneratingAiCaptions}
-                  onClick={() => handleGenerateAiCaptions('review')}
-                >
-                  <span>✨ {reviewAiCaptions ? 'Regenerate AI Captions' : 'Generate Captions with AI'}</span>
-                  {!capabilities.canUseAiCaptions && <span className="clipnu-pro-badge">PRO</span>}
-                </button>
-                {isGeneratingAiCaptions && (
-                  <div className="clipnu-ai-status-row">
-                    <span>
-                      {aiCaptionProgressText || 'Processing...'}
-                      {typeof aiCaptionProgressPct === 'number' ? ` (${aiCaptionProgressPct}%)` : ''}
-                    </span>
-                    <button type="button" className="clipnu-ai-mini-btn" onClick={handleCancelAiCaptions}>
-                      Cancel
-                    </button>
-                  </div>
-                )}
-                {reviewAiCaptions && !isGeneratingAiCaptions && (
-                  <>
-                    <div className="clipnu-ai-status-row">
-                      <span>✅ {reviewAiCaptions.segments.length} synced AI caption segments ready</span>
-                      <button type="button" className="clipnu-ai-mini-btn" onClick={() => handleRemoveAiCaptions('review')}>
-                        Remove AI Captions
+                {isGeneratingAiCaptions && aiCaptionTargetRef.current === 'review' ? (
+                  <div className="clipnu-ai-generating-box" role="status" aria-live="polite">
+                    <div className="clipnu-ai-generating-top">
+                      <span>
+                        {aiCaptionProgressText || 'Generating captions...'}
+                        {typeof aiCaptionProgressPct === 'number' ? ` ${aiCaptionProgressPct}%` : ''}
+                      </span>
+                      <button type="button" className="clipnu-ai-mini-btn" onClick={handleCancelAiCaptions}>
+                        Cancel
                       </button>
+                    </div>
+                    <div className="clipnu-render-progress-track">
+                      <div
+                        className="clipnu-render-progress-fill"
+                        style={{ width: `${typeof aiCaptionProgressPct === 'number' ? aiCaptionProgressPct : 45}%` }}
+                      />
+                    </div>
+                  </div>
+                ) : reviewAiCaptions ? (
+                  <>
+                    <div className="clipnu-ai-complete-row">
+                      <div className="clipnu-ai-complete-info">
+                        <span className="clipnu-ai-complete-title">AI Subtitles ready</span>
+                        <span className="clipnu-ai-complete-sub">Check captions on the clip preview.</span>
+                      </div>
+                      <div className="clipnu-ai-complete-actions">
+                        <button
+                          type="button"
+                          className="clipnu-ai-mini-btn"
+                          onClick={() => handleGenerateAiCaptions('review')}
+                        >
+                          Regenerate
+                        </button>
+                        <button
+                          type="button"
+                          className="clipnu-ai-mini-btn"
+                          onClick={() => handleRemoveAiCaptions('review')}
+                        >
+                          Remove
+                        </button>
+                      </div>
                     </div>
                     {renderCaptionStyleSection('review', reviewCaptionStyle)}
                   </>
+                ) : (
+                  <button
+                    type="button"
+                    className={capabilities.canUseAiCaptions ? 'clipnu-ai-shimmer-btn' : 'clipnu-ai-locked-btn'}
+                    onClick={() => handleGenerateAiCaptions('review')}
+                  >
+                    <span>✨ Generate Captions with AI</span>
+                    {!capabilities.canUseAiCaptions && <span className="clipnu-pro-badge">PRO</span>}
+                  </button>
                 )}
-                {aiCaptionPhase === 'error' && aiCaptionError && (
+                {aiCaptionPhase === 'error' && aiCaptionError && capabilities.canUseAiCaptions && (
                   <div className="clipnu-ai-error-box">
                     <span>{aiCaptionError}</span>
                     <button type="button" className="clipnu-ai-mini-btn" onClick={() => handleGenerateAiCaptions('review')}>
@@ -3706,7 +4012,7 @@ export const OverlayApp: React.FC<OverlayAppProps> = ({
               {/* Caption Input & Color Selector Row */}
               <div className="clipnu-review-caption-row">
                 <div className="clipnu-caption-col">
-                  <label className="clipnu-control-label">Add Caption (optional)</label>
+                  <label className="clipnu-control-label">Add Title Banner (optional)</label>
                   <textarea
                     className="clipnu-caption-textarea"
                     placeholder="Type here"
@@ -3721,12 +4027,12 @@ export const OverlayApp: React.FC<OverlayAppProps> = ({
                     rows={2}
                   />
                   <span className="clipnu-helper-text">
-                    Drag caption on preview to make adjustment
+                    Shows a static text bar on your clip. Drag on preview to move.
                   </span>
                 </div>
 
                 <div className="clipnu-color-col">
-                  <label className="clipnu-control-label">Caption style</label>
+                  <label className="clipnu-control-label">Banner style</label>
                   <div className="clipnu-m3-segmented">
                     <button
                       type="button"
@@ -3759,129 +4065,6 @@ export const OverlayApp: React.FC<OverlayAppProps> = ({
                       <span>Dark</span>
                     </button>
                   </div>
-                </div>
-              </div>
-
-              {/* Clipki 2.0 M1: Creator Presets & Branding Preview */}
-              <div className="clipnu-m1-tools-card">
-                <div className="clipnu-m1-tools-row">
-                  <div className="clipnu-m1-tools-header">
-                    <span className="clipnu-control-label" style={{ marginBottom: 0 }}>Creator Presets</span>
-                    {!capabilities.canUsePresets && <span className="clipnu-pro-pill">Pro</span>}
-                  </div>
-                  <div className="clipnu-m1-preset-controls">
-                    <select
-                      className="clipnu-m1-select"
-                      value={selectedPresetId}
-                      disabled={!capabilities.canUsePresets || presets.length === 0}
-                      onChange={(e) => {
-                        const pid = e.target.value;
-                        setSelectedPresetId(pid);
-                        const found = presets.find((p) => p.id === pid);
-                        if (found) applyCreatorPreset(found);
-                      }}
-                      aria-label="Apply creator preset"
-                    >
-                      <option value="">{presets.length === 0 ? 'No presets saved' : 'Apply preset...'}</option>
-                      {presets.map((p) => (
-                        <option key={p.id} value={p.id}>{p.name}</option>
-                      ))}
-                    </select>
-                    <button
-                      type="button"
-                      className="clipnu-m1-small-btn"
-                      disabled={!capabilities.canUsePresets}
-                      onClick={() => setShowPresetSaveRow((v) => !v)}
-                    >
-                      Save
-                    </button>
-                    {selectedPresetId && capabilities.canUsePresets && (
-                      <button
-                        type="button"
-                        className="clipnu-m1-small-btn danger"
-                        onClick={async () => {
-                          const next = await deleteCreatorPreset(selectedPresetId);
-                          setPresets(next);
-                          setSelectedPresetId('');
-                        }}
-                        title="Delete selected preset"
-                      >
-                        ✕
-                      </button>
-                    )}
-                  </div>
-                  {showPresetSaveRow && capabilities.canUsePresets && (
-                    <div className="clipnu-m1-save-preset-row">
-                      <input
-                        type="text"
-                        className="clipnu-title-input"
-                        placeholder="Preset name (e.g. Gaming 30/70)"
-                        value={newPresetName}
-                        onChange={(e) => setNewPresetName(e.target.value)}
-                        onKeyDown={(e) => e.stopPropagation()}
-                        onKeyUp={(e) => e.stopPropagation()}
-                      />
-                      <button
-                        type="button"
-                        className="clipnu-m1-small-btn primary"
-                        onClick={handleSaveCurrentPreset}
-                      >
-                        Save
-                      </button>
-                    </div>
-                  )}
-                </div>
-
-                <div className="clipnu-settings-divider" />
-
-                <div className="clipnu-m1-tools-row">
-                  <div className="clipnu-m1-tools-header">
-                    <span className="clipnu-control-label" style={{ marginBottom: 0 }}>
-                      Creator Handle Preview
-                    </span>
-                    {!capabilities.canUseCustomBranding ? (
-                      <span className="clipnu-pro-pill">Pro</span>
-                    ) : (
-                      <button
-                        type="button"
-                        role="switch"
-                        aria-checked={branding.enabled}
-                        className={`clipnu-switch ${branding.enabled ? 'on' : ''}`}
-                        onClick={() => updateBranding({ enabled: !branding.enabled })}
-                        aria-label="Toggle creator handle preview"
-                      >
-                        <span className="clipnu-switch-thumb" />
-                      </button>
-                    )}
-                  </div>
-                  {capabilities.canUseCustomBranding && (
-                    <div className="clipnu-m1-branding-grid">
-                      <input
-                        type="text"
-                        className="clipnu-title-input"
-                        placeholder="@yourhandle"
-                        value={branding.handle}
-                        maxLength={32}
-                        onChange={(e) => updateBranding({ handle: e.target.value, enabled: e.target.value.trim().length > 0 })}
-                        onKeyDown={(e) => e.stopPropagation()}
-                        onKeyUp={(e) => e.stopPropagation()}
-                      />
-                      <select
-                        className="clipnu-m1-select"
-                        value={branding.position}
-                        onChange={(e) => updateBranding({ position: e.target.value as any })}
-                        aria-label="Branding badge position"
-                      >
-                        <option value="top-left">Top Left</option>
-                        <option value="top-right">Top Right</option>
-                        <option value="bottom-left">Bottom Left</option>
-                        <option value="bottom-right">Bottom Right</option>
-                      </select>
-                    </div>
-                  )}
-                  <span className="clipnu-helper-text">
-                    Burns your @handle into exported MP4s (previewed live above).
-                  </span>
                 </div>
               </div>
 
@@ -3929,43 +4112,21 @@ export const OverlayApp: React.FC<OverlayAppProps> = ({
               )}
 
               {/* Bottom Actions Row: Side-by-Side Refresh (with Discard Confirm) and Save Clip */}
-              <div className="clipnu-review-bottom-actions">
-                {confirmRefresh ? (
-                  <div className="clipnu-discard-confirm-group">
-                    <button
-                      type="button"
-                      className="clipnu-discard-confirm-btn"
-                      onClick={() => {
-                        setConfirmRefresh(false);
-                        restoreSelectionBoxes();
-                        setWorkflowState('ready');
-                        setRecordingElapsed(0);
-                        setBlobUrl(null);
-                        setComposedUrl(null);
-                        setSavedClipId(null);
-                        setHasUnsavedChanges(false);
-                        setRenderError(null);
-                        setReviewAiCaptions(null);
-                        setAiCaptionPhase('idle');
-                        setAiCaptionError(null);
-                        setAiCaptionProgressPct(null);
-                        setAiCaptionProgressText('');
-                        rawRecordedBlobRef.current = null;
-                        lastComposedResultRef.current = null;
-                      }}
-                    >
-                      Discard?
-                    </button>
-                    <button
-                      type="button"
-                      className="clipnu-discard-cancel-btn"
-                      onClick={() => setConfirmRefresh(false)}
-                      aria-label="Cancel discard"
-                    >
-                      Keep
-                    </button>
+              {/* Bottom Action Bar: Balanced 50/50 Refresh & Save Clip (or clean rendering progress) */}
+              {isRendering ? (
+                <div className="clipnu-rendering-progress-card" role="status" aria-live="polite">
+                  <div className="clipnu-rendering-progress-header">
+                    <span>Rendering... {renderProgress}%</span>
                   </div>
-                ) : (
+                  <div className="clipnu-render-progress-track">
+                    <div
+                      className="clipnu-render-progress-fill"
+                      style={{ width: `${renderProgress}%` }}
+                    />
+                  </div>
+                </div>
+              ) : (
+                <div className="clipnu-review-bottom-actions balanced-50-50">
                   <button
                     type="button"
                     className="clipnu-review-refresh-btn"
@@ -3984,45 +4145,45 @@ export const OverlayApp: React.FC<OverlayAppProps> = ({
                     >
                       <path d="M21.5 2v6h-6M21.34 15.57a10 10 0 1 1-.57-8.38l5.67-5.67" />
                     </svg>
-                    <span>Refresh</span>
+                    <span>Discard</span>
                   </button>
-                )}
 
-                {isRendering ? (
-                  <div className="clipnu-rendering-status-row">
-                    <span className="clipnu-btn-spinner" />
-                    <span>Rendering 1080×1920... {renderProgress}%</span>
-                  </div>
-                ) : composedBlobUrl && savedClipId && !hasUnsavedChanges ? (
-                  <div className="clipnu-saved-success-pill">
-                    <span className="clipnu-saved-success-icon">✓</span>
-                    <span>Saved to Library</span>
-                  </div>
-                ) : (
-                  <button
-                    type="button"
-                    className="clipnu-save-clip-btn"
-                    onClick={saveClip}
-                    disabled={isRendering}
-                    title="Render 1080×1920 video and save clip"
-                  >
-                    {hasUnsavedChanges ? 'Save Updated Clip' : 'Save Clip'}
-                  </button>
-                )}
-              </div>
+                  {composedBlobUrl && savedClipId && !hasUnsavedChanges ? (
+                    <div className="clipnu-saved-success-pill">
+                      <span className="clipnu-saved-success-icon">✓</span>
+                      <span>Saved to Library</span>
+                    </div>
+                  ) : (
+                    <button
+                      type="button"
+                      className="clipnu-save-clip-btn"
+                      onClick={saveClip}
+                      disabled={isRendering || !hasValidSaveSelection(frame1, frame2)}
+                      title={
+                        !hasValidSaveSelection(frame1, frame2)
+                          ? 'Select at least Frame 1 on the video to save'
+                          : 'Render and save clip'
+                      }
+                    >
+                      {hasUnsavedChanges ? 'Save Updated Clip' : 'Save Clip'}
+                    </button>
+                  )}
+                </div>
+              )}
+              {!hasValidSaveSelection(frame1, frame2) && !(composedBlobUrl && savedClipId && !hasUnsavedChanges) && (
+                <p className="clipnu-frame-guard-hint" role="status">
+                  Select at least Frame 1 on the video to enable Save Clip.
+                </p>
+              )}
             </section>
           ) : (
             /* CLIPPING TAB (STATE A: READY or STATE B: RECORDING) */
             <>
-              {/* Connection Status */}
-              <section className="clipnu-row clipnu-connection-row">
-                <div className="clipnu-connection-status">
-                  <span
-                    className={`clipnu-status-indicator ${
-                      isConnected ? 'connected' : 'disconnected'
-                    }`}
-                  >
-                    {isConnected ? (
+              {/* Connection Status (shown only when connected to a supported video) */}
+              {isConnected && (
+                <section className="clipnu-row clipnu-connection-row">
+                  <div className="clipnu-connection-status">
+                    <span className="clipnu-status-indicator connected">
                       <svg
                         width="16"
                         height="16"
@@ -4036,30 +4197,11 @@ export const OverlayApp: React.FC<OverlayAppProps> = ({
                           clipRule="evenodd"
                         />
                       </svg>
-                    ) : (
-                      <span className="clipnu-dot" />
-                    )}
-                  </span>
-                  <span className="clipnu-connection-text">{connectionLabel}</span>
-                </div>
-
-                {workflowState === 'recording' && (
-                  <div className="clipnu-frame-selectors">
-                    {frame1 && (
-                      <span className="clipnu-status-frame frame1">
-                        <span className="frame-dot" />
-                        <span>Frame 1</span>
-                      </span>
-                    )}
-                    {frame2 && (
-                      <span className="clipnu-status-frame frame2">
-                        <span className="frame-dot" />
-                        <span>Frame 2</span>
-                      </span>
-                    )}
+                    </span>
+                    <span className="clipnu-connection-text">{connectionLabel}</span>
                   </div>
-                )}
-              </section>
+                </section>
+              )}
 
               {/* Non-YouTube / No Video Alert */}
               {!isConnected && workflowState === 'ready' && (
@@ -4079,13 +4221,13 @@ export const OverlayApp: React.FC<OverlayAppProps> = ({
                     </h4>
                     <p className="clipnu-non-youtube-alert-desc">
                       {isMultiPlatformLocked
-                        ? 'YouTube is free for all users. Enable Pro in Settings → Developer Mode to unlock Twitch and Kick clipping.'
+                        ? 'YouTube is free for all users. Upgrade to Clipki Pro to unlock Twitch and Kick clipping.'
                         : detectedPlatform !== 'unsupported'
                         ? `Select any ${platformDisplayName} stream, VOD, or clip to start framing and recording.`
-                        : 'Clipki detects and captures videos on YouTube (Free) as well as Twitch and Kick (Pro).'}
+                        : 'Open a video on YouTube (Free), or Twitch and Kick (Pro) to start framing and recording.'}
                     </p>
-                    <div className="clipnu-non-youtube-alert-actions">
-                      {detectedPlatform === 'unsupported' && (
+                    {detectedPlatform === 'unsupported' && (
+                      <div className="clipnu-non-youtube-alert-actions">
                         <button
                           type="button"
                           className="clipnu-non-youtube-btn primary"
@@ -4095,17 +4237,8 @@ export const OverlayApp: React.FC<OverlayAppProps> = ({
                         >
                           Open YouTube
                         </button>
-                      )}
-                      {savedClips.length > 0 && (
-                        <button
-                          type="button"
-                          className="clipnu-non-youtube-btn secondary"
-                          onClick={() => setActiveTab('saved')}
-                        >
-                          View Library ({savedClips.length})
-                        </button>
-                      )}
-                    </div>
+                      </div>
+                    )}
                   </div>
                 </section>
               )}
@@ -4138,23 +4271,48 @@ export const OverlayApp: React.FC<OverlayAppProps> = ({
               </section>
               )}
 
-              {/* Moment Finder (M2.1 + M2.2 — inside Clipping tab, between Video Card and Crop Frames) */}
+              {/* Moment Finder (Pro only; engine untouched) */}
               {workflowState === 'ready' && isConnected && (
-                <MomentFinderPanel
-                  state={momentFinderState}
-                  selectedMomentIndex={selectedMomentIndex}
-                  editedBoundsByIndex={editedBoundsByIndex}
-                  previewStatus={previewStatus}
-                  onFindMoments={handleFindMoments}
-                  onCancel={() => cancelMomentFinderJob(true)}
-                  onSelectMoment={handleSelectMoment}
-                  onPreviewMoment={handlePreviewMoment}
-                  onPausePreview={handlePausePreview}
-                  onResumePreview={handleResumePreview}
-                  onStopPreview={handleStopPreview}
-                  onAdjustBounds={handleAdjustBounds}
-                  onResetBounds={handleResetBounds}
-                />
+                capabilities.canUseMomentFinder ? (
+                  <MomentFinderPanel
+                    state={momentFinderState}
+                    selectedMomentIndex={selectedMomentIndex}
+                    editedBoundsByIndex={editedBoundsByIndex}
+                    previewStatus={previewStatus}
+                    onFindMoments={handleFindMoments}
+                    onCancel={() => cancelMomentFinderJob(true)}
+                    onDismiss={() => {
+                      cancelMomentFinderJob(true);
+                      setMomentFinderState(INITIAL_MOMENT_FINDER_STATE);
+                      setSelectedMomentIndex(null);
+                    }}
+                    onSelectMoment={handleSelectMoment}
+                    onPreviewMoment={handlePreviewMoment}
+                    onPausePreview={handlePausePreview}
+                    onResumePreview={handleResumePreview}
+                    onStopPreview={handleStopPreview}
+                    onAdjustBounds={handleAdjustBounds}
+                    onResetBounds={handleResetBounds}
+                  />
+                ) : (
+                  <section className="clipnu-moment-locked-card" aria-label="Moment Finder Pro feature">
+                    <div className="clipnu-moment-locked-row">
+                      <div className="clipnu-settings-label-col">
+                        <span className="clipnu-settings-label">Moment Finder</span>
+                        <span className="clipnu-settings-sub">
+                          Automatically detect highlight-worthy moments in this video.
+                        </span>
+                      </div>
+                      <button
+                        type="button"
+                        className="clipnu-upgrade-highlight-btn"
+                        onClick={() => openProUpgradePrompt('Moment Finder')}
+                      >
+                        Upgrade
+                      </button>
+                    </div>
+                  </section>
+                )
               )}
 
               {/* First-Run Onboarding Guide */}
@@ -4190,7 +4348,7 @@ export const OverlayApp: React.FC<OverlayAppProps> = ({
                     </div>
                     <div className="clipnu-onboarding-step">
                       <span className="clipnu-step-num">3</span>
-                      <span>Adjust split, add captions &amp; save 9:16 Short</span>
+                      <span>Adjust framing, add captions &amp; save your clip</span>
                     </div>
                   </div>
                 </section>
@@ -4215,7 +4373,7 @@ export const OverlayApp: React.FC<OverlayAppProps> = ({
                   aria-label="Select Video Frames"
                 >
                   <div className="clipnu-frame-picker-header">
-                    <span className="clipnu-frame-picker-label">Select crop frames</span>
+                    <span className="clipnu-frame-picker-label">Select capture frames</span>
                     <span className="clipnu-frame-picker-sub">Pick 1 for full-screen, or both to split</span>
                   </div>
                   <div className="clipnu-frame-picker-grid">
@@ -4286,23 +4444,9 @@ export const OverlayApp: React.FC<OverlayAppProps> = ({
                 </section>
               )}
 
-              {/* STATE A: READY TO RECORD (Default state.png) */}
+              {/* STATE A: READY TO RECORD */}
               {workflowState === 'ready' && isConnected && (
                 <section className="clipnu-state-ready-box">
-                  <div className="clipnu-ready-checklist">
-                    <span className={`clipnu-checklist-item ${frame1 ? 'done' : ''}`}>
-                      {frame1 ? '✓' : '○'} Frame 1
-                    </span>
-                    <span className="clipnu-checklist-sep">·</span>
-                    <span className={`clipnu-checklist-item ${frame2 ? 'done' : ''}`}>
-                      {frame2 ? '✓' : '○'} Frame 2
-                    </span>
-                    <span className="clipnu-checklist-sep">·</span>
-                    <span className={`clipnu-checklist-item ${isConnected ? 'done' : ''}`}>
-                      {isConnected ? 'Ready' : 'Waiting for video'}
-                    </span>
-                  </div>
-
                   <button
                     type="button"
                     className="clipnu-clip-now-btn full-width"
@@ -4323,55 +4467,30 @@ export const OverlayApp: React.FC<OverlayAppProps> = ({
                     title={
                       isConnected
                         ? 'Start clipping (Press R)'
-                        : 'Connect to a YouTube video first'
+                        : 'Open a supported video first'
                     }
                   >
-                    <span className="clipnu-record-dot-btn" aria-hidden="true" />
                     <span>Clip now</span>
-                    <kbd className="clipnu-kbd-badge">⌨ R</kbd>
                   </button>
                 </section>
               )}
 
-              {/* Best Quality Tips & FAQ (Bottom of Studio) */}
+              {/* Compact Bottom Sticky Help & Tips CTA */}
               {workflowState === 'ready' && (
-                <section className="clipnu-studio-faq-section" aria-label="Best Quality Tips and FAQ">
-                  <div className="clipnu-settings-card">
-                    <button
-                      type="button"
-                      className="clipnu-faq-toggle"
-                      aria-expanded={showQualityFaq}
-                      onClick={() => setShowQualityFaq((prev) => !prev)}
-                    >
-                      <div className="clipnu-settings-label-col">
-                        <span className="clipnu-settings-label">Best Quality Tips &amp; FAQ</span>
-                        <span className="clipnu-settings-sub">Resolution, dual-monitor, and export tips</span>
-                      </div>
-                      <span className={`clipnu-faq-chevron ${showQualityFaq ? 'open' : ''}`} aria-hidden="true">▾</span>
-                    </button>
-
-                    {showQualityFaq && (
-                      <div className="clipnu-faq-list">
-                        <div className="clipnu-faq-item">
-                          <strong>1. Set YouTube to 1080p, 1440p, or 4K first</strong>
-                          <p>Cropping zooms 2–4× into a small area of the player. Switching YouTube to 1080p+ before clicking Record gives dramatically sharper clips without mid-clip buffering.</p>
-                        </div>
-                        <div className="clipnu-faq-item">
-                          <strong>2. Keep the YouTube window visible (Dual Monitors)</strong>
-                          <p>If you use a second monitor, keep the YouTube tab visible on that monitor while recording. Minimizing or covering the YouTube window causes Chrome to throttle video decoding.</p>
-                        </div>
-                        <div className="clipnu-faq-item">
-                          <strong>3. Use 1080p Remaster for small crops</strong>
-                          <p>When cropping a small facecam or UI box, pick <strong>Remaster</strong> on download to apply GPU sharpening.</p>
-                        </div>
-                        <div className="clipnu-faq-item">
-                          <strong>4. Close heavy GPU/recording apps</strong>
-                          <p>If you notice dropped frames during capture or export, closing other screen recorders or hardware-heavy tabs keeps frame pacing smooth.</p>
-                        </div>
-                      </div>
-                    )}
-                  </div>
-                </section>
+                <div className="clipnu-studio-help-footer">
+                  <button
+                    type="button"
+                    className="clipnu-studio-help-cta"
+                    onClick={() => setShowQualityFaq(true)}
+                  >
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                      <circle cx="12" cy="12" r="10" />
+                      <path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3" />
+                      <line x1="12" y1="17" x2="12.01" y2="17" />
+                    </svg>
+                    <span>Help, Quality Tips &amp; Shortcuts</span>
+                  </button>
+                </div>
               )}
 
 
@@ -4415,10 +4534,10 @@ export const OverlayApp: React.FC<OverlayAppProps> = ({
                       e.preventDefault();
                       stopRecording();
                     }}
-                    title="Stop Recording (Press R)"
+                    title="Stop (Press R)"
                   >
                     <span className="clipnu-stop-icon" aria-hidden="true" />
-                    <span>Stop Recording</span>
+                    <span>Stop</span>
                   </button>
                 </section>
               )}
@@ -4426,14 +4545,440 @@ export const OverlayApp: React.FC<OverlayAppProps> = ({
           )}
         </div>
 
-        {/* Save Success Toast */}
+        {/* Toast Notification */}
         {showSaveToast && (
-          <div className="clipnu-save-toast" role="status" aria-live="polite">
-            <span className="clipnu-save-toast-icon">✓</span>
+          <div
+            className={`clipnu-save-toast variant-${saveToastVariant}`}
+            role={saveToastVariant === 'error' ? 'alert' : 'status'}
+            aria-live="polite"
+          >
+            <span className="clipnu-save-toast-icon" aria-hidden="true">
+              {saveToastVariant === 'success'
+                ? '✓'
+                : saveToastVariant === 'error'
+                  ? '!'
+                  : saveToastVariant === 'warning'
+                    ? '⚠'
+                    : 'i'}
+            </span>
             <span>{saveToastText}</span>
           </div>
         )}
       </aside>
+
+      {/* Free Library Limit Upgrade Modal (10 clips) — rendered outside transformed <aside> */}
+      {showLibraryLimitModal && (
+        <div
+          className="clipnu-download-modal-backdrop"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Library limit reached"
+          onClick={() => setShowLibraryLimitModal(false)}
+          onMouseDown={(e) => e.stopPropagation()}
+          onMouseUp={(e) => e.stopPropagation()}
+          onPointerDown={(e) => e.stopPropagation()}
+        >
+          <div
+            className="clipnu-download-dialog"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="clipnu-download-header">
+              <div>
+                <h3 className="clipnu-download-title">
+                  Library Limit Reached ({savedClips.length}/{capabilities.savedClipsMax})
+                </h3>
+                <p className="clipnu-download-subtitle">
+                  Your current recording is preserved in Review.
+                </p>
+              </div>
+              <button
+                type="button"
+                className="clipnu-download-close-btn"
+                onClick={() => setShowLibraryLimitModal(false)}
+                aria-label="Close library limit modal"
+              >
+                ✕
+              </button>
+            </div>
+            <p className="clipnu-limit-modal-body">
+              The Free plan supports up to <strong>10 saved clips</strong> in your local library.
+              Upgrade to <strong>Clipki Pro Lifetime ($49)</strong> to store up to{' '}
+              <strong>50 clips</strong> and unlock unlimited exports, or delete an existing clip
+              from your Library to make room.
+            </p>
+            <div className="clipnu-limit-modal-actions">
+              <button
+                type="button"
+                className="clipnu-save-clip-btn"
+                onClick={() => {
+                  setShowLibraryLimitModal(false);
+                  window.open(
+                    `${DEFAULT_WEBSITE_BASE_URL}/pricing`,
+                    '_blank',
+                    'noopener,noreferrer'
+                  );
+                }}
+              >
+                Upgrade to Pro
+              </button>
+              <button
+                type="button"
+                className="clipnu-settings-secondary-btn"
+                onClick={() => setShowLibraryLimitModal(false)}
+              >
+                Cancel
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Free Monthly Export Quota Upgrade Modal (6/month) — rendered outside transformed <aside> */}
+      {showExportQuotaModal && (
+        <div
+          className="clipnu-download-modal-backdrop"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Monthly export quota reached"
+          onClick={() => setShowExportQuotaModal(false)}
+          onMouseDown={(e) => e.stopPropagation()}
+          onMouseUp={(e) => e.stopPropagation()}
+          onPointerDown={(e) => e.stopPropagation()}
+        >
+          <div
+            className="clipnu-download-dialog"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="clipnu-download-header">
+              <div>
+                <h3 className="clipnu-download-title">
+                  Monthly Export Quota Reached ({authState.usage?.exportsUsed ?? 6}/
+                  {capabilities.monthlyExportsMax ?? 6})
+                </h3>
+                <p className="clipnu-download-subtitle">
+                  Your clip and edits remain safely preserved.
+                </p>
+              </div>
+              <button
+                type="button"
+                className="clipnu-download-close-btn"
+                onClick={() => setShowExportQuotaModal(false)}
+                aria-label="Close export quota modal"
+              >
+                ✕
+              </button>
+            </div>
+            <p className="clipnu-limit-modal-body">
+              You have used all <strong>6 Free monthly exports</strong> for this UTC calendar month.
+              Upgrade to <strong>Clipki Pro Lifetime ($49)</strong> for{' '}
+              <strong>unlimited exports</strong>, up to 50 saved clips, and 2K QHD remaster.
+            </p>
+            <div className="clipnu-limit-modal-actions">
+              <button
+                type="button"
+                className="clipnu-save-clip-btn"
+                onClick={() => {
+                  setShowExportQuotaModal(false);
+                  window.open(
+                    `${DEFAULT_WEBSITE_BASE_URL}/pricing`,
+                    '_blank',
+                    'noopener,noreferrer'
+                  );
+                }}
+              >
+                Upgrade to Pro
+              </button>
+              <button
+                type="button"
+                className="clipnu-settings-secondary-btn"
+                onClick={() => setShowExportQuotaModal(false)}
+              >
+                Cancel
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Universal Free vs Pro Comparison Modal — rendered outside transformed <aside> */}
+      {proUpgradeFeature && (
+        <div
+          className="clipnu-download-modal-backdrop"
+          role="dialog"
+          aria-modal="true"
+          aria-label={`${proUpgradeFeature} requires Clipki Pro`}
+          onClick={() => setProUpgradeFeature(null)}
+          onMouseDown={(e) => e.stopPropagation()}
+          onMouseUp={(e) => e.stopPropagation()}
+          onPointerDown={(e) => e.stopPropagation()}
+          onKeyDown={(e) => {
+            e.stopPropagation();
+            if (e.key === 'Escape') setProUpgradeFeature(null);
+          }}
+        >
+          <div
+            className="clipnu-download-dialog clipnu-pro-comparison-dialog"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="clipnu-download-header">
+              <div>
+                <h3 className="clipnu-download-title">{proUpgradeFeature} is a Pro feature</h3>
+                <p className="clipnu-download-subtitle">
+                  Upgrade once to unlock all creator tools.
+                </p>
+              </div>
+              <button
+                type="button"
+                className="clipnu-download-close-btn"
+                onClick={() => setProUpgradeFeature(null)}
+                aria-label="Close Pro upgrade modal"
+              >
+                ✕
+              </button>
+            </div>
+
+            <div className="clipnu-plan-compare-grid">
+              <div className="clipnu-plan-compare-card">
+                <div className="clipnu-plan-compare-head">
+                  <span className="clipnu-plan-compare-name">Free</span>
+                  <span className="clipnu-plan-compare-price">$0</span>
+                </div>
+                <ul className="clipnu-plan-compare-list">
+                  <li>10 saved clips</li>
+                  <li>6 exports / month</li>
+                  <li>1080p export</li>
+                </ul>
+              </div>
+
+              <div className="clipnu-plan-compare-card pro">
+                <div className="clipnu-plan-compare-head">
+                  <span className="clipnu-plan-compare-name">Pro Lifetime</span>
+                  <span className="clipnu-plan-compare-price">$49 <small>one-time</small></span>
+                </div>
+                <ul className="clipnu-plan-compare-list">
+                  <li>50 saved clips</li>
+                  <li>Unlimited exports</li>
+                  <li>2K Enhanced Export</li>
+                  <li>Moment Finder</li>
+                  <li>AI Subtitles</li>
+                  <li>Advanced editing</li>
+                  <li>Batch ZIP</li>
+                </ul>
+              </div>
+            </div>
+
+            <div className="clipnu-pro-compare-footer">
+              <button
+                type="button"
+                className="clipnu-save-clip-btn full-width"
+                onClick={() => {
+                  setProUpgradeFeature(null);
+                  window.open(
+                    `${DEFAULT_WEBSITE_BASE_URL}/pricing`,
+                    '_blank',
+                    'noopener,noreferrer'
+                  );
+                }}
+              >
+                Upgrade to Pro
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Refresh / Discard Confirmation Modal */}
+      {confirmRefresh && (
+        <div
+          className="clipnu-download-modal-backdrop"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Confirm refresh"
+          onClick={() => setConfirmRefresh(false)}
+          onMouseDown={(e) => e.stopPropagation()}
+          onMouseUp={(e) => e.stopPropagation()}
+          onPointerDown={(e) => e.stopPropagation()}
+          onKeyDown={(e) => {
+            e.stopPropagation();
+            if (e.key === 'Escape') setConfirmRefresh(false);
+          }}
+        >
+          <div className="clipnu-download-dialog clipnu-confirm-dialog" onClick={(e) => e.stopPropagation()}>
+            <div className="clipnu-download-header">
+              <h3 className="clipnu-download-title">Discard this recording?</h3>
+              <button
+                type="button"
+                className="clipnu-download-close-btn"
+                onClick={() => setConfirmRefresh(false)}
+                aria-label="Close confirmation modal"
+              >
+                ✕
+              </button>
+            </div>
+            <p className="clipnu-limit-modal-body">
+              Your current recording and unsaved edits will be lost.
+            </p>
+            <div className="clipnu-confirm-modal-actions">
+              <button
+                type="button"
+                className="clipnu-settings-secondary-btn"
+                onClick={() => setConfirmRefresh(false)}
+              >
+                Keep editing
+              </button>
+              <button
+                type="button"
+                className="clipnu-settings-danger-btn"
+                onClick={() => {
+                  setConfirmRefresh(false);
+                  restoreSelectionBoxes();
+                  setWorkflowState('ready');
+                  setRecordingElapsed(0);
+                  setBlobUrl(null);
+                  setComposedUrl(null);
+                  setSavedClipId(null);
+                  setHasUnsavedChanges(false);
+                  setRenderError(null);
+                  setReviewAiCaptions(null);
+                  setAiCaptionPhase('idle');
+                  setAiCaptionError(null);
+                  setAiCaptionProgressPct(null);
+                  setAiCaptionProgressText('');
+                  rawRecordedBlobRef.current = null;
+                  lastComposedResultRef.current = null;
+                }}
+              >
+                Discard recording
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Clear All Confirmation Modal (Pro) */}
+      {confirmClearAll && (
+        <div
+          className="clipnu-download-modal-backdrop"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Confirm clear all clips"
+          onClick={() => setConfirmClearAll(false)}
+          onMouseDown={(e) => e.stopPropagation()}
+          onMouseUp={(e) => e.stopPropagation()}
+          onPointerDown={(e) => e.stopPropagation()}
+          onKeyDown={(e) => {
+            e.stopPropagation();
+            if (e.key === 'Escape') setConfirmClearAll(false);
+          }}
+        >
+          <div className="clipnu-download-dialog clipnu-confirm-dialog" onClick={(e) => e.stopPropagation()}>
+            <div className="clipnu-download-header">
+              <h3 className="clipnu-download-title">Delete all saved clips?</h3>
+              <button
+                type="button"
+                className="clipnu-download-close-btn"
+                onClick={() => setConfirmClearAll(false)}
+                aria-label="Close confirmation modal"
+              >
+                ✕
+              </button>
+            </div>
+            <p className="clipnu-limit-modal-body">
+              All clips in your local library will be permanently removed.
+            </p>
+            <div className="clipnu-confirm-modal-actions">
+              <button
+                type="button"
+                className="clipnu-settings-secondary-btn"
+                onClick={() => setConfirmClearAll(false)}
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                className="clipnu-settings-danger-btn"
+                onClick={handleClearAllClips}
+              >
+                Delete all
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Help, Quality Tips & Keyboard Shortcuts Modal */}
+      {showQualityFaq && (
+        <div
+          className="clipnu-download-modal-backdrop"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Help, Quality Tips and Shortcuts"
+          onClick={() => setShowQualityFaq(false)}
+          onMouseDown={(e) => e.stopPropagation()}
+          onMouseUp={(e) => e.stopPropagation()}
+          onPointerDown={(e) => e.stopPropagation()}
+          onKeyDown={(e) => {
+            e.stopPropagation();
+            if (e.key === 'Escape') setShowQualityFaq(false);
+          }}
+        >
+          <div className="clipnu-download-dialog clipnu-faq-modal-dialog" onClick={(e) => e.stopPropagation()}>
+            <div className="clipnu-download-header">
+              <div>
+                <h3 className="clipnu-download-title">Help, Tips &amp; Shortcuts</h3>
+                <p className="clipnu-download-subtitle">Get the sharpest clips and faster workflow</p>
+              </div>
+              <button
+                type="button"
+                className="clipnu-download-close-btn"
+                onClick={() => setShowQualityFaq(false)}
+                aria-label="Close Help and Tips modal"
+              >
+                ✕
+              </button>
+            </div>
+
+            <div className="clipnu-faq-modal-body">
+              <div className="clipnu-faq-list">
+                <div className="clipnu-faq-item">
+                  <strong>1. Set the video player to 1080p or higher first</strong>
+                  <p>Cropping zooms into a smaller region of the player. Switching the source video to 1080p+ before clipping gives much sharper results.</p>
+                </div>
+                <div className="clipnu-faq-item">
+                  <strong>2. Keep the video tab visible while recording</strong>
+                  <p>Minimizing or covering the browser window can cause Chrome to throttle video playback. Keep it visible on screen during capture.</p>
+                </div>
+                <div className="clipnu-faq-item">
+                  <strong>3. Use Enhanced Export on download for small crops</strong>
+                  <p>When cropping a small facecam or screen area, choose Enhanced Export when downloading for sharper edges.</p>
+                </div>
+                <div className="clipnu-faq-item">
+                  <strong>4. Close heavy background tabs if frames drop</strong>
+                  <p>Closing other screen recorders or heavy video tabs keeps frame pacing smooth.</p>
+                </div>
+              </div>
+
+              <div className="clipnu-faq-shortcuts-box">
+                <h4 className="clipnu-faq-shortcuts-title">Keyboard Shortcuts</h4>
+                <div className="clipnu-shortcuts-list">
+                  <div className="clipnu-shortcut-item">
+                    <span>Start / Stop recording</span>
+                    <kbd className="clipnu-kbd-inline">R</kbd>
+                  </div>
+                  <div className="clipnu-shortcut-item">
+                    <span>Cancel selection / Close modal</span>
+                    <kbd className="clipnu-kbd-inline">Esc</kbd>
+                  </div>
+                  <div className="clipnu-shortcut-item">
+                    <span>Zoom &amp; reposition frame</span>
+                    <kbd className="clipnu-kbd-inline">Double-click</kbd>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Redesigned Modal for playing saved 1080×1920 composed clips */}
       {activePlayingClip && (
@@ -4530,6 +5075,8 @@ export const OverlayApp: React.FC<OverlayAppProps> = ({
                   ref={modalVideoRef}
                   src={activePlayingClip.blobUrl}
                   controls
+                  controlsList="nodownload"
+                  disablePictureInPicture
                   autoPlay
                   loop
                   playsInline
@@ -4626,8 +5173,8 @@ export const OverlayApp: React.FC<OverlayAppProps> = ({
           >
             {isRemastering ? (
               <div className="clipnu-remaster-box">
-                  <div className="clipnu-remaster-spinner-text">
-                  Remastering in {remasterResolution === '2k' ? '2K QHD' : '1080p Full HD'} ({remasterProgress}%)
+                <div className="clipnu-remaster-spinner-text">
+                  Exporting {remasterResolution === '2k' ? '2K QHD' : '1080p HD'}... {remasterProgress}%
                 </div>
                 <div className="clipnu-remaster-progress-track">
                   <div
@@ -4636,63 +5183,25 @@ export const OverlayApp: React.FC<OverlayAppProps> = ({
                   />
                 </div>
                 <div className="clipnu-remaster-subtext">
-                  Applying 9-tap GPU de-blurring & 16 Mbps studio re-encode
+                  Enhancing clarity and preparing your clip for download.
                 </div>
               </div>
             ) : (
               <>
                 <div className="clipnu-download-header">
                   <div>
-                    <h3 className="clipnu-download-title">Download & Remaster</h3>
-                    <p className="clipnu-download-subtitle">Choose output enhancement and de-blur intensity</p>
+                    <h3 className="clipnu-download-title">Download</h3>
+                    <p className="clipnu-download-subtitle">Choose export quality and clarity</p>
                   </div>
                   <button
                     type="button"
                     className="clipnu-download-close-btn"
                     onClick={() => setDownloadTargetClip(null)}
-                    aria-label="Close download options"
+                    aria-label="Close download modal"
                     title="Close"
                   >
-                    <svg
-                      width="18"
-                      height="18"
-                      viewBox="0 0 24 24"
-                      fill="none"
-                      stroke="currentColor"
-                      strokeWidth="2.5"
-                    >
-                      <line x1="18" y1="6" x2="6" y2="18" />
-                      <line x1="6" y1="6" x2="18" y2="18" />
-                    </svg>
+                    ✕
                   </button>
-                </div>
-
-                {/* De-Blur Strength Selector */}
-                <div className="clipnu-download-deblur-row">
-                  <div className="clipnu-download-deblur-label-col">
-                    <span className="clipnu-download-deblur-label">De-Blur & Clarity</span>
-                    <span className="clipnu-download-deblur-hint">
-                      {deblurPreset === 'maximum' ? 'Maximum edge sharpening for blurry webcams' : 'Natural balanced sharpening'}
-                    </span>
-                  </div>
-                  <div className="clipnu-download-deblur-toggle">
-                    <button
-                      type="button"
-                      className={`clipnu-download-pill-btn ${deblurPreset === 'balanced' || !capabilities.canUseAdvancedDeblur ? 'active' : ''}`}
-                      onClick={() => setDeblurPreset('balanced')}
-                    >
-                      Balanced
-                    </button>
-                    <button
-                      type="button"
-                      disabled={!capabilities.canUseAdvancedDeblur}
-                      className={`clipnu-download-pill-btn ${capabilities.canUseAdvancedDeblur && deblurPreset === 'maximum' ? 'active' : ''} ${!capabilities.canUseAdvancedDeblur ? 'locked' : ''}`}
-                      onClick={() => capabilities.canUseAdvancedDeblur && setDeblurPreset('maximum')}
-                      title={capabilities.canUseAdvancedDeblur ? 'Maximum edge sharpening' : 'Pro feature — Max De-Blur'}
-                    >
-                      Max De-Blur {!capabilities.canUseAdvancedDeblur && <span className="clipnu-pro-pill">Pro</span>}
-                    </button>
-                  </div>
                 </div>
 
                 {renderFallbackPrompt && renderFallbackPrompt.target === 'remaster' && (
@@ -4707,7 +5216,7 @@ export const OverlayApp: React.FC<OverlayAppProps> = ({
                           handleRemasterDownload('1080p');
                         }}
                       >
-                        Remaster as 1080p instead
+                        Export as 1080p instead
                       </button>
                       <button
                         type="button"
@@ -4720,75 +5229,121 @@ export const OverlayApp: React.FC<OverlayAppProps> = ({
                   </div>
                 )}
 
-                <div className="clipnu-download-cards">
-                  {/* Option 0: 2K QHD Studio Remaster (Pro) */}
-                  <button
-                    type="button"
-                    disabled={!capabilities.allowedResolutions.includes('2k')}
-                    className={`clipnu-download-card primary ${!capabilities.allowedResolutions.includes('2k') ? 'locked' : ''}`}
-                    onClick={() => capabilities.allowedResolutions.includes('2k') && handleRemasterDownload('2k')}
-                    title={capabilities.allowedResolutions.includes('2k') ? 'Remaster in 2K QHD' : 'Pro feature — 2K QHD Remaster'}
-                  >
-                    <div className="clipnu-download-icon-box" aria-hidden="true">
-                      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
-                        <path d="M12 3l1.912 5.813a2 2 0 0 0 1.275 1.275L21 12l-5.813 1.912a2 2 0 0 0-1.275 1.275L12 21l-1.912-5.813a2 2 0 0 0-1.275-1.275L3 12l5.813-1.912a2 2 0 0 0 1.275-1.275L12 3z" />
-                      </svg>
-                    </div>
-                    <div className="clipnu-download-card-body">
-                      <div className="clipnu-download-card-header">
-                        <span className="clipnu-download-card-title">Studio Remaster (2K QHD)</span>
-                        <span className="clipnu-download-card-badge">
-                          {capabilities.allowedResolutions.includes('2k') ? '2K Pro' : 'Pro'}
-                        </span>
-                      </div>
-                      <p className="clipnu-download-card-desc">
-                        2K Quad-HD super-resolution + 9-tap GPU de-blurring & studio color grading.
-                      </p>
-                    </div>
-                  </button>
+                <div className="clipnu-download-form">
+                  <label className="clipnu-download-field">
+                    <span className="clipnu-download-field-label">Resolution &amp; Mode</span>
+                    <select
+                      className="clipnu-download-select"
+                      value={downloadChoice}
+                      onChange={(e) => {
+                        const next = e.target.value as 'quick_1080p' | 'enhanced_1080p' | 'enhanced_2k';
+                        if (next === 'enhanced_2k' && !capabilities.allowedResolutions.includes('2k')) {
+                          setDownloadTargetClip(null);
+                          openProUpgradePrompt('2K Export');
+                          return;
+                        }
+                        setDownloadChoice(next);
+                      }}
+                    >
+                      <option value="enhanced_1080p">1080p HD — Enhanced Export</option>
+                      <option value="quick_1080p">1080p HD — Quick Export</option>
+                      <option value="enhanced_2k">
+                        {capabilities.allowedResolutions.includes('2k')
+                          ? '2K QHD — Enhanced Export'
+                          : '2K QHD — Enhanced Export (Pro)'}
+                      </option>
+                    </select>
+                  </label>
 
-                  {/* Option 1: 1080p Studio Remaster */}
-                  <button
-                    type="button"
-                    className="clipnu-download-card primary"
-                    onClick={() => handleRemasterDownload('1080p')}
-                  >
-                    <div className="clipnu-download-icon-box" aria-hidden="true">
-                      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
-                        <path d="M12 3l1.912 5.813a2 2 0 0 0 1.275 1.275L21 12l-5.813 1.912a2 2 0 0 0-1.275 1.275L12 21l-1.912-5.813a2 2 0 0 0-1.275-1.275L3 12l5.813-1.912a2 2 0 0 0 1.275-1.275L12 3z" />
-                      </svg>
-                    </div>
-                    <div className="clipnu-download-card-body">
-                      <div className="clipnu-download-card-header">
-                        <span className="clipnu-download-card-title">Studio Remaster (1080p Full HD)</span>
-                        <span className="clipnu-download-card-badge">Best Quality</span>
-                      </div>
-                      <p className="clipnu-download-card-desc">
-                        1080×1920 30fps Full HD + 9-tap GPU de-blurring & studio color grading @ 16 Mbps.
-                      </p>
-                    </div>
-                  </button>
+                  {downloadChoice !== 'quick_1080p' && (
+                    <label className="clipnu-download-field">
+                      <span className="clipnu-download-field-label">Clarity</span>
+                      <select
+                        className="clipnu-download-select"
+                        value={capabilities.canUseAdvancedDeblur ? deblurPreset : 'balanced'}
+                        onChange={(e) => {
+                          const next = e.target.value as 'balanced' | 'maximum';
+                          if (next === 'maximum' && !capabilities.canUseAdvancedDeblur) {
+                            setDownloadTargetClip(null);
+                            openProUpgradePrompt('Maximum Clarity');
+                            return;
+                          }
+                          setDeblurPreset(next);
+                        }}
+                      >
+                        <option value="balanced">Balanced</option>
+                        <option value="maximum">
+                          {capabilities.canUseAdvancedDeblur ? 'Maximum Clarity' : 'Maximum Clarity (Pro)'}
+                        </option>
+                      </select>
+                    </label>
+                  )}
 
-                  {/* Option 2: Quick Download */}
+                  <div className="clipnu-download-field-row">
+                    <label className="clipnu-download-field">
+                      <span className="clipnu-download-field-label">Frame Rate</span>
+                      <select
+                        className="clipnu-download-select"
+                        value={capabilities.allowedFps.includes(exportFps) ? exportFps : 30}
+                        onChange={(e) => {
+                          const next = Number(e.target.value) as ExportFps;
+                          if (!capabilities.allowedFps.includes(next)) {
+                            setDownloadTargetClip(null);
+                            openProUpgradePrompt('60 FPS Export');
+                            return;
+                          }
+                          setExportFps(next);
+                        }}
+                      >
+                        <option value={30}>30 FPS</option>
+                        <option value={60}>
+                          {capabilities.allowedFps.includes(60) ? '60 FPS' : '60 FPS (Pro)'}
+                        </option>
+                      </select>
+                    </label>
+
+                    <label className="clipnu-download-field">
+                      <span className="clipnu-download-field-label">Quality</span>
+                      <select
+                        className="clipnu-download-select"
+                        value={capabilities.allowedQualityPresets.includes(exportQuality) ? exportQuality : 'standard'}
+                        onChange={(e) => {
+                          const next = e.target.value as ExportQualityPreset;
+                          if (!capabilities.allowedQualityPresets.includes(next)) {
+                            setDownloadTargetClip(null);
+                            openProUpgradePrompt('Studio Quality Export');
+                            return;
+                          }
+                          setExportQuality(next);
+                        }}
+                      >
+                        <option value="standard">Standard</option>
+                        <option value="high">
+                          {capabilities.allowedQualityPresets.includes('high') ? 'High' : 'High (Pro)'}
+                        </option>
+                        <option value="studio">
+                          {capabilities.allowedQualityPresets.includes('studio') ? 'Studio' : 'Studio (Pro)'}
+                        </option>
+                      </select>
+                    </label>
+                  </div>
+                </div>
+
+                <div className="clipnu-download-footer">
                   <button
                     type="button"
-                    className="clipnu-download-card"
-                    onClick={handleQuickDownload}
+                    className="clipnu-save-clip-btn full-width"
+                    onClick={() => {
+                      if (downloadChoice === 'quick_1080p') {
+                        handleQuickDownload();
+                      } else if (downloadChoice === 'enhanced_2k') {
+                        handleRemasterDownload('2k');
+                      } else {
+                        handleRemasterDownload('1080p');
+                      }
+                    }}
                   >
-                    <div className="clipnu-download-icon-box" aria-hidden="true">
-                      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
-                        <polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2" />
-                      </svg>
-                    </div>
-                    <div className="clipnu-download-card-body">
-                      <div className="clipnu-download-card-header">
-                        <span className="clipnu-download-card-title">Quick Download (1080p)</span>
-                        <span className="clipnu-download-card-badge instant">Instant</span>
-                      </div>
-                      <p className="clipnu-download-card-desc">
-                        Instantly saves current 1080p 30fps clip directly without waiting.
-                      </p>
-                    </div>
+                    Export
                   </button>
                 </div>
               </>

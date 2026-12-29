@@ -109,7 +109,7 @@ export function PlanCheckoutButton({
       ? "Get Pro Monthly — $8/mo"
       : planType === "yearly"
         ? "Get Pro Yearly — $49/yr"
-        : "Get Lifetime Access";
+        : "Get Lifetime";
 
   const handleCheckout = async () => {
     if (!available || !user || inFlightRef.current || isBusy || isDisabledForCurrentPlan) {

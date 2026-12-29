@@ -69,8 +69,8 @@ export function HeroSection() {
         <div className="mx-auto max-w-4xl text-center">
           <SplitHeading
             as="h1"
-            text="Clip YouTube moments in real time."
-            highlight="in real time."
+            text="Turn live moments into short-form clips. In real time."
+            highlight="In real time."
             immediate
             className="font-[family-name:var(--font-display)] text-[clamp(2.85rem,7.6vw,6.25rem)] font-extrabold leading-[0.94] tracking-[-0.045em] text-white"
           />
@@ -85,9 +85,9 @@ export function HeroSection() {
             }}
             className="mx-auto mt-7 max-w-xl text-base sm:text-lg leading-relaxed text-muted"
           >
-            Capture video moments in real time while you watch. Select one or
-            two regions, preview your vertical composition, and export clips
-            locally.
+            Don&apos;t wait until the video ends to find your best moments.
+            Capture standout moments while you watch, frame them for short-form,
+            and export ready-to-share clips straight from Chrome.
           </motion.p>
 
           <motion.div
@@ -119,9 +119,8 @@ export function HeroSection() {
           >
             <span className="inline-flex items-center gap-2 text-white">
               <span className="h-1.5 w-1.5 rounded-full bg-green" />
-              Works on YouTube in Google Chrome
+              Free on YouTube · Twitch &amp; Kick with Pro · Your videos stay on your device
             </span>
-            <span>Local browser processing</span>
           </motion.div>
 
           <motion.div

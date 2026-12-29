@@ -14,10 +14,12 @@ import { connectClipkiExtension, pingClipkiExtension } from "@/lib/extension-bri
 export default function CheckoutSuccessPage() {
   const { user, entitlement, loading, entitlementLoading, refreshEntitlement } =
     useAuth();
-  const [planParam] = React.useState<"monthly" | "lifetime">(() => {
+  const [planParam] = React.useState<"monthly" | "yearly" | "lifetime">(() => {
     if (typeof window === "undefined") return "lifetime";
     const p = new URLSearchParams(window.location.search).get("plan");
-    return p === "monthly" || p === "lifetime" ? p : "lifetime";
+    return p === "monthly" || p === "yearly" || p === "lifetime"
+      ? p
+      : "lifetime";
   });
   const [txRef] = React.useState<string | null>(() => {
     if (typeof window === "undefined") return null;
@@ -27,6 +29,7 @@ export default function CheckoutSuccessPage() {
   const [extConnected, setExtConnected] = React.useState(false);
   const [extConnecting, setExtConnecting] = React.useState(false);
   const [fallbackCode, setFallbackCode] = React.useState<string | null>(null);
+  const [copiedCode, setCopiedCode] = React.useState(false);
   const [extNotice, setExtNotice] = React.useState<string | null>(null);
   const [openReminderVisible, setOpenReminderVisible] = React.useState(false);
   const autoConnectAttemptedRef = React.useRef(false);
@@ -73,14 +76,15 @@ export default function CheckoutSuccessPage() {
 
         if (result.delivered && result.ok) {
           setExtConnected(true);
+          setFallbackCode(null);
           setExtNotice(
-            "Your Clipki extension is connected and Pro is active."
+            "Your account is now connected to the Clipki extension. You're ready to start clipping."
           );
         } else {
           setFallbackCode(code);
           setExtNotice(
             result.error ||
-              "Automatic connection could not complete. Paste the one-time code below in Extension Settings → Account."
+              "Try connecting manually using the backup code below."
           );
         }
       } catch {
@@ -102,10 +106,19 @@ export default function CheckoutSuccessPage() {
     return () => window.clearTimeout(timer);
   }, [extConnected]);
 
+  const resolvedLicence =
+    entitlement?.licenceType === "monthly" ||
+    entitlement?.licenceType === "yearly" ||
+    entitlement?.licenceType === "lifetime"
+      ? entitlement.licenceType
+      : planParam;
+
   const verifiedPlanName =
-    entitlement?.licenceType === "monthly" || planParam === "monthly"
-      ? "Clipki Pro Monthly ($10/mo)"
-      : "Clipki Pro Lifetime ($49 one-time)";
+    resolvedLicence === "monthly"
+      ? "Clipki Pro Monthly ($8/mo)"
+      : resolvedLicence === "yearly"
+        ? "Clipki Pro Yearly ($49/yr)"
+        : "Clipki Pro Lifetime (One-time)";
 
   return (
     <>
@@ -137,7 +150,7 @@ export default function CheckoutSuccessPage() {
               </h1>
               <p className="text-sm text-muted">
                 Your payment is being confirmed with our backend. This page
-                updates automatically once Razorpay verification completes.
+                updates automatically as soon as payment confirmation completes.
               </p>
               {txRef && (
                 <p className="font-mono text-xs text-muted">
@@ -186,15 +199,15 @@ export default function CheckoutSuccessPage() {
                 <ul className="mt-2.5 space-y-1.5 text-sm text-white/90">
                   <li className="flex items-center gap-2">
                     <Sparkles className="h-3.5 w-3.5 text-lime" aria-hidden="true" />
-                    <span>Unlimited exports &amp; downloads</span>
+                    <span>YouTube, Twitch &amp; Kick clipping + 50 saved clips</span>
                   </li>
                   <li className="flex items-center gap-2">
                     <Sparkles className="h-3.5 w-3.5 text-lime" aria-hidden="true" />
-                    <span>Up to 50 saved clips in local library</span>
+                    <span>Unlimited exports, 2K Enhanced Export &amp; Moment Finder</span>
                   </li>
                   <li className="flex items-center gap-2">
                     <Sparkles className="h-3.5 w-3.5 text-lime" aria-hidden="true" />
-                    <span>2K QHD remaster &amp; Maximum de-blur</span>
+                    <span>AI Subtitles, clip trimming &amp; Batch ZIP export</span>
                   </li>
                 </ul>
               </div>
@@ -202,22 +215,46 @@ export default function CheckoutSuccessPage() {
               {/* Extension Activation Status */}
               <div className="rounded-lg border border-lime/30 bg-ink/60 p-4 space-y-3">
                 <p className="font-mono text-xs uppercase tracking-[0.1em] text-muted">
-                  Extension Activation
+                  {extConnected ? "Clipki Extension Connected" : "Extension Connection"}
                 </p>
                 <p className="text-sm text-white">
                   {extConnecting
-                    ? "Connecting your Chrome extension..."
+                    ? "Connecting..."
                     : extNotice || "Ready to connect your extension."}
                 </p>
 
                 {fallbackCode && (
-                  <div className="rounded-md border border-line bg-surface p-3">
-                    <p className="text-xs text-muted mb-1.5">
-                      One-time connection code (valid 5 minutes):
+                  <div className="rounded-md border border-line bg-surface p-3.5 space-y-2.5">
+                    <div>
+                      <p className="text-xs font-semibold text-white">
+                        Can&apos;t connect automatically?
+                      </p>
+                      <p className="mt-1 text-xs text-muted">
+                        Try connecting manually using the backup code below. Open
+                        Clipki in Chrome → Settings → Account → Having trouble
+                        connecting? → Enter connection code.
+                      </p>
+                    </div>
+                    <div className="flex flex-wrap items-center justify-between gap-2 rounded border border-line bg-ink/70 px-3 py-2">
+                      <code className="break-all font-mono text-xs text-lime">
+                        {fallbackCode}
+                      </code>
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        onClick={async () => {
+                          if (!navigator.clipboard) return;
+                          await navigator.clipboard.writeText(fallbackCode).catch(() => {});
+                          setCopiedCode(true);
+                        }}
+                      >
+                        {copiedCode ? "Copied" : "Copy Code"}
+                      </Button>
+                    </div>
+                    <p className="text-[11px] text-muted">
+                      This code expires after 5 minutes.
                     </p>
-                    <code className="break-all font-mono text-xs text-lime">
-                      {fallbackCode}
-                    </code>
                   </div>
                 )}
 

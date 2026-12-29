@@ -2,6 +2,8 @@ import { ExtensionAuthState, ExtensionUsageSummary } from './types';
 
 export const STORAGE_KEY_AUTH_SESSION = 'clipki_auth_session';
 export const STORAGE_KEY_ANON_TOKEN = 'clipki_anon_install_token';
+export const STORAGE_KEY_DEVICE_ID = 'clipki_device_id';
+export const STORAGE_KEY_TRUSTED_API_BASE_URL = 'clipki_trusted_api_base_url';
 
 export const DEFAULT_WEBSITE_BASE_URL =
   import.meta.env.VITE_CLIPKI_WEBSITE_URL ||
@@ -9,7 +11,9 @@ export const DEFAULT_WEBSITE_BASE_URL =
 
 export const DEFAULT_API_BASE_URL =
   import.meta.env.VITE_CLIPKI_API_BASE_URL ||
-  (import.meta.env.DEV ? 'http://localhost:8787' : 'https://clipki-api-staging.workers.dev');
+  (import.meta.env.DEV
+    ? 'http://localhost:8787'
+    : 'https://clipki-api-staging.sahilbhatia2209.workers.dev');
 
 export const ALLOWED_BRIDGE_ORIGINS = new Set<string>([
   'https://clipki.sahiluxd.com',
@@ -24,7 +28,7 @@ export interface StoredExtensionAuthSession {
   userId: string;
   email: string | null;
   plan: 'free' | 'pro';
-  licenceType: 'none' | 'monthly' | 'lifetime';
+  licenceType: 'none' | 'monthly' | 'yearly' | 'lifetime';
   entitlementStatus: 'active' | 'paused' | 'past_due' | 'cancelled' | 'expired';
   usage?: ExtensionUsageSummary;
   lastVerifiedAt: number;
@@ -94,8 +98,24 @@ export function toPublicAuthState(session: StoredExtensionAuthSession | null): E
   };
 }
 
+export function shouldRevokePreviousSessionOnSwitch(
+  previous: StoredExtensionAuthSession | null,
+  nextUserId: string,
+  nextSessionToken: string
+): boolean {
+  if (!previous || !previous.sessionToken) return false;
+  if (previous.sessionToken === nextSessionToken) return false;
+  return Boolean(previous.userId && previous.userId !== nextUserId);
+}
+
 export function mapAuthErrorMessage(code: string | undefined, fallback?: string): string {
   switch (code) {
+    case 'DEVICE_LIMIT_REACHED':
+      return 'Your Pro account is already active on another Chrome installation. Release that device on your Clipki Account page to transfer Pro here.';
+    case 'DEVICE_ID_REQUIRED':
+      return 'Unable to verify this Chrome installation ID. Please reload the extension and try again.';
+    case 'TRANSFER_COOLDOWN':
+      return 'Please wait a moment before transferring your Pro device again.';
     case 'EXPORT_QUOTA_EXCEEDED':
       return 'Free monthly export limit (6/month) reached. Upgrade to Pro for unlimited exports.';
     case 'INVALID_EXTENSION_CODE':

@@ -12,21 +12,21 @@ import { useAuth } from "@/components/auth/auth-provider";
 const CAPABILITIES = [
   {
     icon: Video,
-    title: "Real-Time Video Clipping",
+    title: "Capture while you watch",
     description:
-      "Capture and frame moments in real time on YouTube, Twitch, and Kick with split-screen or full-frame layouts.",
+      "Clip moments in real time on YouTube with Free—no downloading whole videos. Unlock Twitch and Kick with Pro.",
   },
   {
     icon: Sparkles,
-    title: "Moment Finder",
+    title: "Create shareable clips",
     description:
-      "Surface highlight-worthy moments faster and jump straight to the right timestamps.",
+      "Frame single or split-screen 9:16 clips right in Chrome, and unlock Moment Finder, trimming, and more shapes on Pro.",
   },
   {
     icon: Subtitles,
-    title: "Local Transcription & Captions",
+    title: "Export on your device",
     description:
-      "Generate captions locally in your browser and export clean 9:16, 1:1, 4:5, or 16:9 MP4 clips.",
+      "Save clips straight to your Downloads folder. Add AI subtitles, Enhanced Export, and multi-clip ZIP downloads on Pro.",
   },
 ];
 
@@ -50,32 +50,40 @@ export default function WelcomePage() {
               Welcome to Clipki!
             </h1>
             <p className="mt-3 text-lg sm:text-xl text-white/90">
-              Your favourite moments are just a clip away.
+              Capture standout moments while you watch and turn them into
+              shareable clips.
             </p>
             <p className="mt-3 max-w-2xl text-sm sm:text-base text-muted">
-              Thank you for installing Clipki. You can start clipping videos
-              right away on the Free plan — no account or payment details
-              required.
+              Your Free plan is ready to use right away—no account or payment
+              required. Free includes{" "}
+              <strong className="text-white">
+                6 YouTube exports per month
+              </strong>{" "}
+              and{" "}
+              <strong className="text-white">10 saved clips</strong>. Want to
+              clip on Twitch and Kick or unlock unlimited exports? You can
+              upgrade to Pro anytime.
             </p>
 
             {/* Get Started CTA */}
             <div className="mt-8 flex flex-wrap items-center gap-3">
-              <Button
-                type="button"
-                size="md"
-                onClick={() => setShowToolbarGuide((prev) => !prev)}
-              >
-                <Puzzle className="h-4 w-4" aria-hidden="true" />
-                <span>Start using Clipki</span>
-              </Button>
-              <Button asChild variant="outline" size="md">
+              <Button asChild size="md">
                 <a
                   href="https://www.youtube.com"
                   target="_blank"
                   rel="noopener noreferrer"
                 >
-                  Open YouTube to Clip
+                  Open YouTube &amp; Start Clipping
                 </a>
+              </Button>
+              <Button
+                type="button"
+                variant="outline"
+                size="md"
+                onClick={() => setShowToolbarGuide((prev) => !prev)}
+              >
+                <Puzzle className="h-4 w-4" aria-hidden="true" />
+                <span>How to open Clipki</span>
               </Button>
               {user ? (
                 <Button asChild variant="outline" size="md">
@@ -87,7 +95,7 @@ export default function WelcomePage() {
                 </Button>
               ) : (
                 <Button asChild variant="outline" size="md">
-                  <Link href="/login">Already purchased Pro? Sign in</Link>
+                  <Link href="/login">Already have Pro? Sign in</Link>
                 </Button>
               )}
             </div>
@@ -95,20 +103,19 @@ export default function WelcomePage() {
             {showToolbarGuide && (
               <div className="mt-6 rounded-lg border border-lime/30 bg-ink/70 p-4 text-sm text-white">
                 <p className="font-mono text-xs uppercase tracking-[0.1em] text-lime">
-                  How to open Clipki
+                  3 quick steps to start
                 </p>
                 <ol className="mt-2 list-decimal space-y-1.5 pl-5 text-sm text-white/90">
                   <li>
                     Click the <strong>Extensions</strong> puzzle icon in the
-                    top-right Chrome toolbar.
+                    top-right Chrome toolbar and pin <strong>Clipki</strong>.
                   </li>
                   <li>
-                    Pin <strong>Clipki</strong> so it stays visible in your
-                    toolbar.
+                    Open any YouTube video (or Twitch and Kick with Pro).
                   </li>
                   <li>
-                    Open any YouTube, Twitch, or Kick video and click the{" "}
-                    <strong>Clipki</strong> icon to launch the Studio sidebar.
+                    Click the <strong>Clipki</strong> icon in your toolbar,
+                    draw your frame, and hit record while watching.
                   </li>
                 </ol>
               </div>
@@ -140,7 +147,7 @@ export default function WelcomePage() {
           </div>
         </section>
 
-        {/* Unified Pricing Comparison */}
+        {/* Pro Plans */}
         <PricingSection />
       </main>
       <Footer />

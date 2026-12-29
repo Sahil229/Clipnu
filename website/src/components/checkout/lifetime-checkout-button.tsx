@@ -4,7 +4,7 @@ import { PlanCheckoutButton } from "@/components/checkout/plan-checkout-button";
 
 export function LifetimeCheckoutButton({
   className,
-  label = "Get Pro Lifetime",
+  label = "Get Lifetime",
 }: {
   className?: string;
   label?: string;

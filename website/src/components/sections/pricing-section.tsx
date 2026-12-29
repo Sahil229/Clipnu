@@ -1,6 +1,7 @@
 "use client";
 
 import * as React from "react";
+import Link from "next/link";
 import { Check, Minus } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { ComingSoonModal } from "@/components/checkout/coming-soon-modal";
@@ -16,6 +17,7 @@ type ComparisonValue = boolean | string;
 
 const COMPARISON_ROWS: Array<{
   feature: string;
+  description?: string;
   free: ComparisonValue;
   pro: ComparisonValue;
 }> = [
@@ -26,12 +28,25 @@ const COMPARISON_ROWS: Array<{
   { feature: "YouTube clipping", free: true, pro: true },
   { feature: "Twitch support", free: false, pro: true },
   { feature: "Kick support", free: false, pro: true },
-  { feature: "Aspect ratios", free: "9:16", pro: "9:16, 1:1, 4:5, 16:9" },
+  { feature: "Video shapes", free: "9:16", pro: "9:16, 1:1, 4:5, 16:9" },
   { feature: "Enhanced Export", free: false, pro: true },
   { feature: "Moment Finder", free: false, pro: true },
   { feature: "AI Subtitles", free: false, pro: true },
-  { feature: "Advanced editing and trimming", free: false, pro: true },
+  { feature: "Advanced trimming", free: false, pro: true },
   { feature: "Batch ZIP export", free: false, pro: true },
+  {
+    feature: "Creator Presets",
+    description: "Save up to 20 reusable clip layouts and export settings.",
+    free: false,
+    pro: true,
+  },
+  {
+    feature: "Custom Branding",
+    description:
+      "Add your @handle to your clips with an adjustable text overlay.",
+    free: false,
+    pro: true,
+  },
 ];
 
 function formatUsd(cents: number): string {
@@ -345,6 +360,19 @@ export function PricingSection({
           </div>
         </div>
 
+        {/* Homepage Comparison Link (hidden on dedicated Pricing page) */}
+        {!showComparison && (
+          <p className="mt-6 text-center text-xs sm:text-sm text-muted">
+            Free includes 6 YouTube exports/month and 10 saved clips.{" "}
+            <Link
+              href="/pricing#comparison"
+              className="text-lime hover:opacity-85 transition-opacity ck-link-underline"
+            >
+              Compare Free vs Pro →
+            </Link>
+          </p>
+        )}
+
         {/* Dedicated Pricing Page: Free vs Pro Feature Comparison */}
         {showComparison && (
           <div id="comparison" className="mt-16 sm:mt-20">
@@ -389,7 +417,12 @@ export function PricingSection({
                   {COMPARISON_ROWS.map((row) => (
                     <tr key={row.feature} className="hover:bg-white/[0.015]">
                       <td className="py-3.5 pr-4 text-white/90">
-                        {row.feature}
+                        <span>{row.feature}</span>
+                        {row.description && (
+                          <span className="mt-0.5 block text-xs text-muted">
+                            {row.description}
+                          </span>
+                        )}
                       </td>
                       <td className="px-4 py-3.5 text-center">
                         <ComparisonCell value={row.free} />

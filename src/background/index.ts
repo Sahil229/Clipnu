@@ -10,8 +10,11 @@ import {
   isSessionExpired,
   mapAuthErrorMessage,
   sanitizeApiBaseUrl,
+  shouldRevokePreviousSessionOnSwitch,
   STORAGE_KEY_ANON_TOKEN,
   STORAGE_KEY_AUTH_SESSION,
+  STORAGE_KEY_DEVICE_ID,
+  STORAGE_KEY_TRUSTED_API_BASE_URL,
   StoredExtensionAuthSession,
   toPublicAuthState,
 } from '../shared/authBridge';
@@ -31,13 +34,39 @@ interface BackendEntitlementPayload {
   userId: string;
   email: string | null;
   plan: 'free' | 'pro';
-  licenceType: 'none' | 'monthly' | 'lifetime';
+  licenceType: 'none' | 'monthly' | 'yearly' | 'lifetime';
   status: 'active' | 'paused' | 'past_due' | 'cancelled' | 'expired';
   usage?: {
     periodKey: string;
     exportsUsed: number;
     exportsRemaining: number | null;
   };
+}
+
+async function getOrCreateDeviceId(): Promise<string> {
+  try {
+    const existing = await chrome.storage.local.get(STORAGE_KEY_DEVICE_ID);
+    const id = existing?.[STORAGE_KEY_DEVICE_ID];
+    if (typeof id === 'string' && /^dev_[0-9a-f-]{36}$/i.test(id)) {
+      return id;
+    }
+  } catch {}
+  const newId = `dev_${crypto.randomUUID()}`;
+  try {
+    await chrome.storage.local.set({ [STORAGE_KEY_DEVICE_ID]: newId });
+  } catch {}
+  return newId;
+}
+
+function getDeviceLabel(): string {
+  try {
+    const ua = navigator.userAgent || '';
+    if (ua.includes('Windows')) return 'Chrome on Windows';
+    if (ua.includes('Mac OS') || ua.includes('Macintosh')) return 'Chrome on macOS';
+    if (ua.includes('CrOS')) return 'Chrome on ChromeOS';
+    if (ua.includes('Linux')) return 'Chrome on Linux';
+  } catch {}
+  return 'Chrome Browser';
 }
 
 async function readStoredAuthSession(): Promise<StoredExtensionAuthSession | null> {
@@ -57,6 +86,27 @@ async function writeStoredAuthSession(session: StoredExtensionAuthSession): Prom
   await chrome.storage.local.set({ [STORAGE_KEY_AUTH_SESSION]: session });
 }
 
+async function readTrustedApiBaseUrl(): Promise<string> {
+  try {
+    const result = await chrome.storage.local.get(STORAGE_KEY_TRUSTED_API_BASE_URL);
+    const raw = result?.[STORAGE_KEY_TRUSTED_API_BASE_URL];
+    if (typeof raw === 'string' && raw.trim()) {
+      return sanitizeApiBaseUrl(raw);
+    }
+  } catch {}
+  return DEFAULT_API_BASE_URL;
+}
+
+async function writeTrustedApiBaseUrl(rawUrl: unknown): Promise<void> {
+  if (typeof rawUrl !== 'string' || !rawUrl.trim()) return;
+  const sanitized = sanitizeApiBaseUrl(rawUrl);
+  try {
+    await chrome.storage.local.set({ [STORAGE_KEY_TRUSTED_API_BASE_URL]: sanitized });
+  } catch {}
+}
+
+let anonRegisterInFlight: Promise<string | null> | null = null;
+
 async function getOrRegisterAnonymousToken(apiBaseUrl?: string): Promise<string | null> {
   const baseUrl = sanitizeApiBaseUrl(apiBaseUrl ?? DEFAULT_API_BASE_URL);
   try {
@@ -67,20 +117,32 @@ async function getOrRegisterAnonymousToken(apiBaseUrl?: string): Promise<string 
     }
   } catch {}
 
+  if (anonRegisterInFlight) {
+    return anonRegisterInFlight;
+  }
+
+  anonRegisterInFlight = (async () => {
+    try {
+      const res = await fetch(`${baseUrl}/api/auth/anonymous/register`, {
+        method: 'POST',
+        cache: 'no-store',
+      });
+      const body = (await res.json().catch(() => null)) as
+        | { ok: true; data: { installToken: string } }
+        | null;
+      if (res.ok && body?.ok && body.data?.installToken) {
+        await chrome.storage.local.set({ [STORAGE_KEY_ANON_TOKEN]: body.data.installToken });
+        return body.data.installToken;
+      }
+    } catch {}
+    return null;
+  })();
+
   try {
-    const res = await fetch(`${baseUrl}/api/auth/anonymous/register`, {
-      method: 'POST',
-      cache: 'no-store',
-    });
-    const body = (await res.json().catch(() => null)) as
-      | { ok: true; data: { installToken: string } }
-      | null;
-    if (res.ok && body?.ok && body.data?.installToken) {
-      await chrome.storage.local.set({ [STORAGE_KEY_ANON_TOKEN]: body.data.installToken });
-      return body.data.installToken;
-    }
-  } catch {}
-  return null;
+    return await anonRegisterInFlight;
+  } finally {
+    anonRegisterInFlight = null;
+  }
 }
 
 async function getActiveBackendAuth(): Promise<{ token: string; apiBaseUrl: string } | null> {
@@ -113,15 +175,37 @@ function broadcastAuthState(state: ExtensionAuthState): void {
   });
 }
 
-async function exchangeCodeForSession(
+let exchangeInFlight: Promise<ExtensionAuthState> | null = null;
+
+async function revokeSessionTokenSafely(apiBaseUrl: string, sessionToken: string): Promise<void> {
+  try {
+    const baseUrl = sanitizeApiBaseUrl(apiBaseUrl);
+    await fetch(`${baseUrl}/api/auth/extension/revoke`, {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${sessionToken}`,
+      },
+      cache: 'no-store',
+    });
+  } catch {
+    // Best-effort cleanup; never block a legitimate new connection or expose tokens
+  }
+}
+
+async function performExchangeCodeForSession(
   code: string,
   apiBaseUrl?: string
 ): Promise<ExtensionAuthState> {
-  const baseUrl = sanitizeApiBaseUrl(apiBaseUrl ?? DEFAULT_API_BASE_URL);
+  const baseUrl = apiBaseUrl
+    ? sanitizeApiBaseUrl(apiBaseUrl)
+    : await readTrustedApiBaseUrl();
+  const previousSession = await readStoredAuthSession();
+  const deviceId = await getOrCreateDeviceId();
+  const deviceLabel = getDeviceLabel();
   const response = await fetch(`${baseUrl}/api/auth/extension/exchange`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ code: code.trim() }),
+    body: JSON.stringify({ code: code.trim(), deviceId, deviceLabel }),
     cache: 'no-store',
   });
 
@@ -134,17 +218,46 @@ async function exchangeCodeForSession(
           entitlement: BackendEntitlementPayload;
         };
       }
-    | { ok: false; error?: { code?: string; message?: string } }
+    | {
+        ok: false;
+        error?: {
+          code?: string;
+          message?: string;
+          details?: { activeDeviceLabel?: string; lastActiveAt?: string };
+        };
+      }
     | null;
 
   if (!response.ok || !payload || !payload.ok) {
     const codeStr = payload && !payload.ok ? payload.error?.code : undefined;
     const msgStr = payload && !payload.ok ? payload.error?.message : undefined;
+    if (response.status === 409 || codeStr === 'DEVICE_LIMIT_REACHED') {
+      const limitState: ExtensionAuthState = {
+        ...DISCONNECTED_AUTH_STATE,
+        status: 'device_limit',
+        activeDeviceLabel: payload && !payload.ok ? payload.error?.details?.activeDeviceLabel ?? null : null,
+        errorMessage: mapAuthErrorMessage(codeStr, msgStr),
+      };
+      broadcastAuthState(limitState);
+      return limitState;
+    }
     return {
       ...DISCONNECTED_AUTH_STATE,
       status: 'error',
       errorMessage: mapAuthErrorMessage(codeStr, msgStr),
     };
+  }
+
+  // If switching from a different user account on this installation, revoke the old session first
+  if (
+    previousSession &&
+    shouldRevokePreviousSessionOnSwitch(
+      previousSession,
+      payload.data.entitlement.userId,
+      payload.data.sessionToken
+    )
+  ) {
+    await revokeSessionTokenSafely(previousSession.apiBaseUrl, previousSession.sessionToken);
   }
 
   const session: StoredExtensionAuthSession = {
@@ -166,19 +279,54 @@ async function exchangeCodeForSession(
   return publicState;
 }
 
+async function exchangeCodeForSession(
+  code: string,
+  apiBaseUrl?: string
+): Promise<ExtensionAuthState> {
+  const run = async () => performExchangeCodeForSession(code, apiBaseUrl);
+  const next = exchangeInFlight
+    ? exchangeInFlight.catch(() => undefined).then(run)
+    : run();
+  exchangeInFlight = next;
+  try {
+    return await next;
+  } finally {
+    if (exchangeInFlight === next) {
+      exchangeInFlight = null;
+    }
+  }
+}
+
 async function verifyAndGetAuthState(forceVerify = false): Promise<ExtensionAuthState> {
   const stored = await readStoredAuthSession();
   if (!stored) {
     // Anonymous Free user: fetch usage from backend if registered
     const anonToken = await getOrRegisterAnonymousToken(DEFAULT_API_BASE_URL);
-    if (!anonToken) return { ...DISCONNECTED_AUTH_STATE };
+    if (!anonToken) {
+      return {
+        ...DISCONNECTED_AUTH_STATE,
+        backendReachable: false,
+        errorMessage: 'Unable to reach Clipki server. Check your connection and retry.',
+      };
+    }
     try {
       const baseUrl = sanitizeApiBaseUrl(DEFAULT_API_BASE_URL);
-      const res = await fetch(`${baseUrl}/api/entitlement`, {
+      let res = await fetch(`${baseUrl}/api/entitlement`, {
         method: 'GET',
         headers: { Authorization: `Bearer ${anonToken}` },
         cache: 'no-store',
       });
+      if (res.status === 401) {
+        await chrome.storage.local.remove(STORAGE_KEY_ANON_TOKEN).catch(() => {});
+        const refreshedToken = await getOrRegisterAnonymousToken(baseUrl);
+        if (refreshedToken) {
+          res = await fetch(`${baseUrl}/api/entitlement`, {
+            method: 'GET',
+            headers: { Authorization: `Bearer ${refreshedToken}` },
+            cache: 'no-store',
+          });
+        }
+      }
       const body = (await res.json().catch(() => null)) as
         | { ok: true; data: BackendEntitlementPayload }
         | null;
@@ -186,10 +334,22 @@ async function verifyAndGetAuthState(forceVerify = false): Promise<ExtensionAuth
         return {
           ...DISCONNECTED_AUTH_STATE,
           usage: body.data.usage,
+          lastVerifiedAt: Date.now(),
+          backendReachable: true,
         };
       }
-    } catch {}
-    return { ...DISCONNECTED_AUTH_STATE };
+      return {
+        ...DISCONNECTED_AUTH_STATE,
+        backendReachable: false,
+        errorMessage: 'Unable to reach Clipki server. Check your connection and retry.',
+      };
+    } catch {
+      return {
+        ...DISCONNECTED_AUTH_STATE,
+        backendReachable: false,
+        errorMessage: 'Unable to reach Clipki server. Check your connection and retry.',
+      };
+    }
   }
 
   if (isSessionExpired(stored.expiresAt)) {
@@ -261,6 +421,7 @@ async function verifyAndGetAuthState(forceVerify = false): Promise<ExtensionAuth
     // Network offline / transient error: keep cached session until expiry or next verify
     return {
       ...toPublicAuthState(stored),
+      backendReachable: false,
       errorMessage: 'Unable to reach Clipki server to refresh session.',
     };
   }
@@ -896,6 +1057,23 @@ chrome.runtime.onMessageExternal.addListener((message, sender, sendResponse) => 
     return false;
   }
 
+  if (message.type === 'CLIPKI_BRIDGE_STATUS') {
+    verifyAndGetAuthState(false)
+      .then((state) => {
+        sendResponse({
+          ok: true,
+          app: 'clipki',
+          connected: state.status === 'connected',
+          email: state.email,
+          plan: state.plan,
+        });
+      })
+      .catch(() => {
+        sendResponse({ ok: true, app: 'clipki', connected: false, email: null, plan: 'free' });
+      });
+    return true;
+  }
+
   if (message.type === 'CLIPKI_BRIDGE_CONNECT') {
     const code = typeof message.code === 'string' ? message.code : '';
     const apiBaseUrl = typeof message.apiBaseUrl === 'string' ? message.apiBaseUrl : undefined;
@@ -903,6 +1081,7 @@ chrome.runtime.onMessageExternal.addListener((message, sender, sendResponse) => 
       sendResponse({ ok: false, error: 'Connection code is missing.' });
       return false;
     }
+    void writeTrustedApiBaseUrl(apiBaseUrl);
     exchangeCodeForSession(code, apiBaseUrl)
       .then((state) => {
         if (state.status === 'connected') {
@@ -930,7 +1109,22 @@ chrome.runtime.onMessageExternal.addListener((message, sender, sendResponse) => 
   return false;
 });
 
+const UNINSTALL_FEEDBACK_URL = 'https://clipki.sahiluxd.com/contact?source=extension-uninstall';
+
+function configureUninstallUrl(): void {
+  try {
+    chrome.runtime.setUninstallURL(UNINSTALL_FEEDBACK_URL, () => {
+      void chrome.runtime.lastError;
+    });
+  } catch {
+    // Ignore if runtime API is unavailable
+  }
+}
+
+configureUninstallUrl();
+
 chrome.runtime.onStartup.addListener(() => {
+  configureUninstallUrl();
   verifyAndGetAuthState(true).catch(() => {});
 });
 
@@ -943,6 +1137,8 @@ chrome.tabs.onRemoved.addListener(async () => {
 });
 
 chrome.runtime.onInstalled.addListener((details) => {
+  configureUninstallUrl();
+  getOrCreateDeviceId().catch(() => {});
   if (details.reason === 'install') {
     const welcomeUrl = `${DEFAULT_WEBSITE_BASE_URL}/welcome`;
     chrome.tabs.query({ url: `${DEFAULT_WEBSITE_BASE_URL}/welcome*` }, (existingTabs) => {

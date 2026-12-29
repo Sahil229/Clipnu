@@ -7,107 +7,126 @@ import { SUPPORT_EMAIL } from "@/lib/site-config";
 export const metadata: Metadata = {
   title: "Help & Support",
   description:
-    "Frequently asked questions and troubleshooting for Clipki: installation, supported browsers, video detection, audio, local storage, exporting, and bug reports.",
+    "Plain-language answers and troubleshooting for Clipki: getting started, Free plan limits, Pro features, accounts, billing, and exporting.",
   alternates: {
     canonical: "/help",
   },
   openGraph: {
     title: "Help & Support · Clipki",
     description:
-      "Answers and troubleshooting for Clipki installation, video capture, audio, local clip storage, and exporting.",
+      "Answers and troubleshooting for Clipki: getting started, Free vs Pro, accounts, devices, and exporting.",
     url: "/help",
   },
   twitter: {
     card: "summary_large_image",
     title: "Help & Support · Clipki",
     description:
-      "Answers and troubleshooting for Clipki installation, video capture, audio, local clip storage, and exporting.",
+      "Answers and troubleshooting for Clipki: getting started, Free vs Pro, accounts, devices, and exporting.",
   },
 };
 
 const FAQ_SECTIONS = [
   {
-    category: "Installation",
+    category: "Getting started",
     items: [
       {
-        q: "How do I install Clipki?",
-        a: "Clipki is available on the Chrome Web Store as a Google Chrome extension. Click Add to Chrome on this site to open the listing and add it to Chrome. After installing, pin Clipki to your Chrome toolbar for quick access.",
+        q: "What does Clipki do, and how do I install it?",
+        a: "Clipki is a real-time clipping tool for Google Chrome. Instead of downloading long videos and searching through timelines afterwards, you capture moments while you watch. Click Add to Chrome on this site to install the extension, then pin Clipki to your Chrome toolbar for quick access.",
+      },
+      {
+        q: "How do I capture and export my first clip?",
+        a: "Open a supported video, click the Clipki icon in your Chrome toolbar, and draw one frame (or two frames to combine a speaker and main video). Click Start recording while the video plays, stop when the moment ends, preview your clip, and export it straight to your Downloads folder.",
       },
     ],
   },
   {
-    category: "Supported browser and platforms",
+    category: "Free plan",
     items: [
       {
-        q: "Which browser and websites does Clipki support?",
-        a: "Clipki is built as a Manifest V3 Chrome extension for Google Chrome and currently runs on YouTube watch pages (youtube.com). Other Chromium-based browsers or additional video platforms are not officially verified yet.",
+        q: "What is included in the Free plan?",
+        a: "The Free plan works on YouTube with no sign-in required. It includes up to 6 exports per month, up to 10 saved clips in your library, 1080p resolution at 30 FPS, and vertical (9:16) clips with no watermark.",
+      },
+      {
+        q: "What happens when I reach the 6-export monthly limit, and when does it reset?",
+        a: "Once you reach 6 exports in a calendar month, new exports on the Free plan pause until your monthly quota resets on the 1st of the next month (UTC), or until you upgrade to Pro for unlimited exports.",
       },
     ],
   },
   {
-    category: "Video detection",
+    category: "Supported platforms",
+    items: [
+      {
+        q: "Which browsers and websites does Clipki support?",
+        a: "Clipki runs in Google Chrome. YouTube is supported on both Free and Pro. Twitch and Kick (including live streams, VODs, and clips) require a Pro plan. Other browsers and video sites are not officially supported.",
+      },
+    ],
+  },
+  {
+    category: "Pro features",
+    items: [
+      {
+        q: "What extra features do I get with Clipki Pro?",
+        a: "Pro unlocks Twitch and Kick support, unlimited exports, up to 50 saved clips, up to 2K resolution and 60 FPS, and additional video shapes (9:16, 1:1, 4:5, and 16:9). It also includes Moment Finder (helps surface standout moments so you can jump straight to them), local AI Subtitles with caption styles, advanced clip trimming, Enhanced Export for sharper output, and Batch ZIP export to download multiple clips together.",
+      },
+      {
+        q: "What are Creator Presets and Custom Branding?",
+        a: "With Pro, Creator Presets let you save up to 20 reusable setups (layout split, video shape, caption style, handle overlay, and export settings) so you can apply your look in one click. Custom Branding lets you add an @handle text overlay in any of the four corners with adjustable transparency (it is a text handle overlay, not an image or logo uploader).",
+      },
+    ],
+  },
+  {
+    category: "Saving and exporting",
+    items: [
+      {
+        q: "What is the difference between saved clips and exported clips?",
+        a: "Saved clips stay inside your Clipki Library in your browser so you can preview, edit, or re-export them later (up to 10 on Free, or 50 on Pro). Exported clips are finished MP4 videos (or WebM if your browser requires it) saved directly to your computer's Downloads folder. Pro users can also select multiple saved clips and download them together as a ZIP file.",
+      },
+      {
+        q: "What happens if my saved clip library is full?",
+        a: "When you reach your library limit (10 on Free, 50 on Pro), saving new clips is paused until you delete an existing clip from your Library or upgrade to Pro. You can delete clips individually inside Clipki, or clear site data for YouTube, Twitch, or Kick in Chrome settings.",
+      },
+    ],
+  },
+  {
+    category: "Accounts and devices",
+    items: [
+      {
+        q: "Do I need an account to use Clipki?",
+        a: "No account is needed to use Clipki on YouTube with the Free plan. You only need to sign in and connect your account if you purchase Clipki Pro or want to manage your plan.",
+      },
+      {
+        q: "How do I connect my account, and how many devices can use Pro?",
+        a: "Sign in on this website, open your Account page, and click Connect Extension (or copy the 5-minute one-time code into Extension Settings → Account). Each Pro account can be active on one Chrome installation at a time. To move Pro to a different computer or a reinstalled browser, open your Account page, click Release / Transfer Device, and then connect your extension on the new device.",
+      },
+    ],
+  },
+  {
+    category: "Billing and subscriptions",
+    items: [
+      {
+        q: "Which Pro plans are currently available?",
+        a: "Pro Lifetime (a one-time USD payment) is available now on the Pricing page. Pro Monthly and Pro Yearly subscriptions are currently marked Coming Soon and cannot be purchased yet. If your account already has an active Monthly or Yearly subscription, you can cancel it at the end of your current billing period from your Account page.",
+      },
+    ],
+  },
+  {
+    category: "Troubleshooting",
     items: [
       {
         q: "Why doesn't Clipki open or detect the video?",
-        a: "Make sure you are on a YouTube watch page (youtube.com/watch...) and that the main video player has loaded. If you opened or updated the extension while the tab was already open, refresh the YouTube tab and click the Clipki toolbar icon again.",
-      },
-    ],
-  },
-  {
-    category: "Recording and playback quality",
-    items: [
-      {
-        q: "What determines the quality of my exported clip?",
-        a: "Clipki captures the video as it plays in your browser. Exported quality depends on the original video's playback resolution, buffering/network stability, your device's CPU/GPU performance, and your recording settings. Switching the YouTube player to a higher quality before recording can improve source detail.",
-      },
-    ],
-  },
-  {
-    category: "Audio issues",
-    items: [
-      {
-        q: "What should I do if a recorded clip has no audio or audio cuts out?",
-        a: "Ensure the YouTube video player is unmuted and playing during capture. Clipki attempts direct video element capture first and uses Chrome tab capture as a fallback when needed. If audio is missing, reload the YouTube tab, verify the tab itself is not muted in Chrome, and try recording again. (Exact audio behavior across all Chrome versions and stream types is still being verified across devices.)",
-      },
-    ],
-  },
-  {
-    category: "Saved clips and storage",
-    items: [
-      {
-        q: "Where are my saved clips stored, and how many can I keep?",
-        a: "Saved clips in your Clipki Library are stored locally in your browser's IndexedDB (ClipkiDB) under the youtube.com site origin, up to a limit of 10 saved clips (older clips are pruned when new ones exceed the limit). Extension settings are stored in chrome.storage.local and YouTube page localStorage.",
+        a: "Make sure you are on a supported video, stream, or VOD page (YouTube on Free; YouTube, Twitch, or Kick on Pro) and that the video player has loaded. If the tab was already open before you installed or updated Clipki, refresh the page and click the Clipki toolbar icon again.",
       },
       {
-        q: "How do I delete saved clips, and what happens if I uninstall Clipki?",
-        a: "You can delete individual clips inside Clipki's Library, or remove all stored clips by clearing browser site data/storage for youtube.com in Chrome. Because clips live in IndexedDB under the youtube.com origin, uninstalling the Clipki extension alone may not delete clips already saved in youtube.com site storage.",
+        q: "What should I do if a recorded clip has no audio?",
+        a: "Make sure the video player is unmuted and playing while you record, and check that the browser tab itself is not muted in Chrome. If audio is still missing, reload the tab and try recording again.",
       },
-    ],
-  },
-  {
-    category: "Exporting clips",
-    items: [
-      {
-        q: "What format does Clipki export, and where do files go?",
-        a: "Clipki composes and encodes clips locally (targeting MP4 via WebCodecs when supported by your browser, with WebM fallback via MediaRecorder) and saves the exported file to your browser's default Downloads folder using Chrome's downloads API.",
-      },
-    ],
-  },
-  {
-    category: "Device performance",
-    items: [
       {
         q: "What if recording or exporting feels slow or drops frames?",
-        a: "Real-time video capture and local encoding use CPU/GPU resources. Closing heavy background tabs, keeping recording durations concise, or avoiding multiple simultaneous video streams can help reduce frame drops on lower-powered devices.",
+        a: "Clipki processes your video directly on your device. Keeping clips concise, closing heavy background tabs, and switching the source video to a clear playback quality before recording can help keep exports smooth.",
       },
-    ],
-  },
-  {
-    category: "Reporting bugs",
-    items: [
       {
         q: "How do I report a bug or suggest an improvement?",
-        a: "Use the feedback form on the Contact page (select Bug Report) or email us directly. Including your Chrome version, operating system, and what happened right before the issue helps us reproduce and fix it faster.",
+        a: "Send a message on the Contact page (choose Bug Report) or email us directly. Including your Chrome version, operating system, and what happened right before the issue helps us fix it faster.",
       },
     ],
   },
@@ -127,7 +146,8 @@ export default function HelpPage() {
               Help &amp; Support
             </h1>
             <p className="mt-3 max-w-2xl text-base leading-relaxed text-muted">
-              Answers to common questions and troubleshooting steps for Clipki.
+              Plain-language answers to common questions about clipping, Free vs
+              Pro, accounts, and troubleshooting.
             </p>
           </header>
 

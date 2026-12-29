@@ -25,7 +25,7 @@ export function WhyClipkiSection() {
             Why Clipki
           </span>
           <h2 className="mt-3 font-[family-name:var(--font-display)] text-4xl sm:text-5xl font-extrabold leading-[0.98] tracking-[-0.035em] text-white">
-            Built for real-time vertical clipping.
+            Real-time clipping. Made for creators.
           </h2>
         </div>
 
@@ -42,12 +42,13 @@ export function WhyClipkiSection() {
               Clip what you are watching.
             </h3>
             <p className="text-base leading-relaxed text-muted lg:col-span-4">
-              Works directly on YouTube watch pages. Capture moments in real
-              time without pasting links or downloading entire source videos.
+              Works directly on YouTube (Free) and Twitch &amp; Kick (Pro) in
+              Chrome. Capture the moment as it happens. No need to download
+              entire videos or search through long timelines afterwards.
             </p>
             <div className="flex items-center justify-between gap-3 rounded-[2px] border border-line bg-surface/60 px-4 py-2.5 lg:col-span-3">
               <span className="truncate font-mono text-xs text-muted">
-                youtube.com/watch
+                YouTube · Twitch · Kick
               </span>
               <span className="inline-flex shrink-0 items-center gap-1.5 font-mono text-[10px] font-semibold text-lime">
                 <ClipkiIcon variant="dark" size={16} />
@@ -72,8 +73,8 @@ export function WhyClipkiSection() {
               Combine regions vertically.
             </h3>
             <p className="text-base leading-relaxed text-muted lg:col-span-4">
-              Stack two video regions—such as cam and gameplay—or frame a
-              single vertical region with an optional caption bubble.
+              Stack two regions—like a speaker and slides, or cam and screen—or
+              frame a single shot with an optional title banner.
             </p>
             <div className="flex items-center justify-between gap-3 lg:col-span-3">
               <div className="flex items-center gap-1 rounded-[2px] border border-line bg-surface/60 p-1">
@@ -141,9 +142,9 @@ export function WhyClipkiSection() {
               Preview and export locally.
             </h3>
             <p className="text-base leading-relaxed text-muted lg:col-span-4">
-              Preview, trim, and export vertical clips inside your browser—nothing
-              is uploaded. Exported quality depends on the original video,
-              playback conditions, device performance, and recording settings.
+              Preview and export clips directly on your device. Your video stays
+              on your device while you create your clip. Go from a live moment
+              to a ready-to-share clip without leaving your browser.
             </p>
             <div className="flex flex-wrap items-center gap-2 font-mono text-[11px] lg:col-span-3 lg:justify-end">
               <span className="rounded-[2px] border border-line px-3 py-1.5 text-muted">

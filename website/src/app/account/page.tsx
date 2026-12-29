@@ -12,15 +12,68 @@ import { InstallClipkiButton } from "@/components/install-clipki-button";
 import {
   cancelMonthlySubscription,
   createExtensionConnectCode,
+  fetchProDeviceStatus,
   getApiBaseUrl,
   isApiConfigured,
+  releaseProDevice,
   revokeAllExtensionSessions,
+  type ProDeviceStatus,
 } from "@/lib/api";
 import {
   connectClipkiExtension,
   disconnectClipkiExtension,
-  pingClipkiExtension,
+  getClipkiExtensionStatus,
 } from "@/lib/extension-bridge";
+
+function formatPlanStatusLabel(entitlement: {
+  plan: "free" | "pro";
+  licenceType: "none" | "monthly" | "yearly" | "lifetime";
+  status: "active" | "paused" | "past_due" | "cancelled" | "expired";
+}): string {
+  if (entitlement.plan === "free") {
+    return "Free";
+  }
+
+  const planName =
+    entitlement.licenceType === "lifetime"
+      ? "Pro Lifetime"
+      : entitlement.licenceType === "yearly"
+        ? "Pro Yearly"
+        : entitlement.licenceType === "monthly"
+          ? "Pro Monthly"
+          : "Pro";
+
+  switch (entitlement.status) {
+    case "active":
+      return `${planName} — Active`;
+    case "cancelled":
+      return `${planName} — Active (Cancels at end of period)`;
+    case "past_due":
+      return `${planName} — Payment Past Due (Active through period)`;
+    case "paused":
+      return `${planName} — Paused (Active through period)`;
+    case "expired":
+      return `${planName} — Expired`;
+    default:
+      return planName;
+  }
+}
+
+function formatBillingTypeLabel(
+  licenceType: "none" | "monthly" | "yearly" | "lifetime"
+): string {
+  switch (licenceType) {
+    case "monthly":
+      return "Monthly";
+    case "yearly":
+      return "Yearly";
+    case "lifetime":
+      return "Lifetime (One-time payment)";
+    case "none":
+    default:
+      return "Free";
+  }
+}
 
 export default function AccountPage() {
   const {
@@ -37,19 +90,120 @@ export default function AccountPage() {
   >(null);
   const [bridgeBusy, setBridgeBusy] = React.useState(false);
   const [bridgeCode, setBridgeCode] = React.useState<string | null>(null);
-  const [bridgeStatus, setBridgeStatus] = React.useState<string | null>(null);
+  const [bridgeConnectedSuccess, setBridgeConnectedSuccess] =
+    React.useState(false);
   const [bridgeError, setBridgeError] = React.useState<string | null>(null);
   const [copiedCode, setCopiedCode] = React.useState(false);
   const [extInstalled, setExtInstalled] = React.useState<boolean | null>(null);
+  const [extConnectedEmail, setExtConnectedEmail] = React.useState<
+    string | null
+  >(null);
+  const [extConnected, setExtConnected] = React.useState(false);
   const [confirmCancelSub, setConfirmCancelSub] = React.useState(false);
   const [cancelBusy, setCancelBusy] = React.useState(false);
   const [cancelNotice, setCancelNotice] = React.useState<string | null>(null);
+  const [deviceStatus, setDeviceStatus] =
+    React.useState<ProDeviceStatus | null>(null);
+  const [confirmReleaseDevice, setConfirmReleaseDevice] = React.useState(false);
+  const [releaseBusy, setReleaseBusy] = React.useState(false);
+
+  const loadDeviceStatus = React.useCallback(async () => {
+    if (!user || !isApiConfigured()) return;
+    try {
+      const token = await user.getIdToken();
+      const status = await fetchProDeviceStatus(token);
+      setDeviceStatus(status);
+    } catch {
+      // Non-fatal
+    }
+  }, [user]);
 
   React.useEffect(() => {
-    pingClipkiExtension()
-      .then((res) => setExtInstalled(res.installed))
-      .catch(() => setExtInstalled(false));
+    if (!user || !isApiConfigured()) return;
+    let active = true;
+    user
+      .getIdToken()
+      .then((token) => fetchProDeviceStatus(token))
+      .then((status) => {
+        if (active) setDeviceStatus(status);
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, [user]);
+
+  const handleReleaseDevice = async () => {
+    if (!user) return;
+    setReleaseBusy(true);
+    setBridgeError(null);
+    setBridgeConnectedSuccess(false);
+    setBridgeCode(null);
+    try {
+      const token = await user.getIdToken(true);
+      await releaseProDevice(token);
+      await disconnectClipkiExtension();
+      await refreshExtensionStatus();
+      await loadDeviceStatus();
+      setConfirmReleaseDevice(false);
+      setBridgeError(null);
+    } catch (err) {
+      setBridgeError(
+        err instanceof Error
+          ? err.message
+          : "Could not release registered device."
+      );
+    } finally {
+      setReleaseBusy(false);
+    }
+  };
+
+  const refreshExtensionStatus = React.useCallback(async () => {
+    try {
+      const status = await getClipkiExtensionStatus();
+      setExtInstalled(status.installed);
+      setExtConnected(status.connected);
+      setExtConnectedEmail(status.email);
+    } catch {
+      setExtInstalled(false);
+      setExtConnected(false);
+      setExtConnectedEmail(null);
+    }
   }, []);
+
+  React.useEffect(() => {
+    let active = true;
+    getClipkiExtensionStatus()
+      .then((status) => {
+        if (!active) return;
+        setExtInstalled(status.installed);
+        setExtConnected(status.connected);
+        setExtConnectedEmail(status.email);
+      })
+      .catch(() => {
+        if (!active) return;
+        setExtInstalled(false);
+        setExtConnected(false);
+        setExtConnectedEmail(null);
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  React.useEffect(() => {
+    if (!user || typeof window === "undefined") return;
+    let lastFocusRefresh = 0;
+    const onFocus = () => {
+      const now = Date.now();
+      if (now - lastFocusRefresh < 3000) return;
+      lastFocusRefresh = now;
+      void refreshExtensionStatus();
+      void loadDeviceStatus();
+    };
+    window.addEventListener("focus", onFocus);
+    return () => window.removeEventListener("focus", onFocus);
+  }, [user, refreshExtensionStatus, loadDeviceStatus]);
 
   const handleCancelSubscription = async () => {
     if (!user) return;
@@ -78,7 +232,8 @@ export default function AccountPage() {
     if (!user) return;
     setBridgeBusy(true);
     setBridgeError(null);
-    setBridgeStatus(null);
+    setBridgeConnectedSuccess(false);
+    setBridgeCode(null);
     setCopiedCode(false);
     try {
       const token = await user.getIdToken();
@@ -87,17 +242,18 @@ export default function AccountPage() {
 
       if (bridgeResult.delivered && bridgeResult.ok) {
         setBridgeCode(null);
-        setBridgeStatus(
-          "Chrome extension connected to your Clipki account."
-        );
+        setBridgeConnectedSuccess(true);
+        await refreshExtensionStatus();
+        await loadDeviceStatus();
       } else {
+        setBridgeConnectedSuccess(false);
         setBridgeCode(code);
-        setBridgeStatus(
-          bridgeResult.error ||
-            "One-time connection code generated (valid for 5 minutes). Paste it in the Clipki extension under Settings → Account."
-        );
+        if (bridgeResult.error) {
+          setBridgeError(bridgeResult.error);
+        }
       }
     } catch (err) {
+      setBridgeConnectedSuccess(false);
       setBridgeError(
         err instanceof Error
           ? err.message
@@ -112,13 +268,13 @@ export default function AccountPage() {
     if (!user) return;
     setBridgeBusy(true);
     setBridgeError(null);
-    setBridgeStatus(null);
+    setBridgeConnectedSuccess(false);
     setBridgeCode(null);
     try {
       const token = await user.getIdToken();
       await revokeAllExtensionSessions(token);
       await disconnectClipkiExtension();
-      setBridgeStatus("All connected Chrome extension sessions have been disconnected.");
+      await refreshExtensionStatus();
     } catch (err) {
       setBridgeError(
         err instanceof Error
@@ -222,13 +378,13 @@ export default function AccountPage() {
                 <div className="flex items-center justify-between gap-3">
                   <div>
                     <p className="font-mono text-xs uppercase tracking-[0.1em] text-muted">
-                      Authoritative Plan
+                      Current Plan
                     </p>
                     <p className="mt-1 text-lg font-semibold text-white">
                       {entitlementLoading
                         ? "Verifying..."
                         : entitlement
-                          ? `${entitlement.plan.toUpperCase()} (${entitlement.status})`
+                          ? formatPlanStatusLabel(entitlement)
                           : "Unavailable"}
                     </p>
                   </div>
@@ -246,13 +402,13 @@ export default function AccountPage() {
                 {entitlement && (
                   <dl className="mt-4 grid grid-cols-1 gap-2 border-t border-line pt-3 text-xs sm:grid-cols-2">
                     <div>
-                      <dt className="text-muted">Licence Type</dt>
+                      <dt className="text-muted">Billing Type</dt>
                       <dd className="font-mono text-white">
-                        {entitlement.licenceType}
+                        {formatBillingTypeLabel(entitlement.licenceType)}
                       </dd>
                     </div>
                     <div>
-                      <dt className="text-muted">Library Limit</dt>
+                      <dt className="text-muted">Saved Clips</dt>
                       <dd className="font-mono text-white">
                         {entitlement.limits.savedClipsMax} clips
                       </dd>
@@ -261,79 +417,105 @@ export default function AccountPage() {
                       <dt className="text-muted">Monthly Exports</dt>
                       <dd className="font-mono text-white">
                         {entitlement.limits.monthlyExportsMax === null
-                          ? "Unlimited"
-                          : `${entitlement.usage?.exportsUsed ?? 0} / ${entitlement.limits.monthlyExportsMax} used (${entitlement.usage?.periodKey ?? "UTC"})`}
+                          ? "Unlimited exports"
+                          : `${entitlement.usage?.exportsUsed ?? 0} of ${entitlement.limits.monthlyExportsMax} exports used this month${
+                              typeof entitlement.usage?.exportsRemaining === "number"
+                                ? ` (${entitlement.usage.exportsRemaining} remaining)`
+                                : ""
+                            }`}
                       </dd>
                     </div>
                     <div>
-                      <dt className="text-muted">2K QHD &amp; Advanced De-Blur</dt>
+                      <dt className="text-muted">2K &amp; Enhanced Export</dt>
                       <dd className="font-mono text-white">
-                        {entitlement.features.remaster2k ? "Enabled" : "Free tier"}
+                        {entitlement.features.remaster2k ? "Included" : "Pro only"}
                       </dd>
                     </div>
-                    {entitlement.licenceType === "monthly" && entitlement.expiresAt && (
-                      <div className="sm:col-span-2">
-                        <dt className="text-muted">
-                          {entitlement.cancelAtCycleEnd || entitlement.status === "cancelled"
-                            ? "Pro Access Paid Through"
-                            : "Next Billing / Renewal Date"}
-                        </dt>
-                        <dd className="font-mono text-white">
-                          {new Date(entitlement.expiresAt).toLocaleDateString(undefined, {
-                            year: "numeric",
-                            month: "short",
-                            day: "numeric",
-                          })}
-                        </dd>
-                      </div>
-                    )}
+                    {(entitlement.licenceType === "monthly" ||
+                      entitlement.licenceType === "yearly") &&
+                      entitlement.expiresAt && (
+                        <div className="sm:col-span-2">
+                          <dt className="text-muted">
+                            {entitlement.cancelAtCycleEnd ||
+                            entitlement.status === "cancelled"
+                              ? "Pro Access Paid Through"
+                              : "Next Billing / Renewal Date"}
+                          </dt>
+                          <dd className="font-mono text-white">
+                            {new Date(entitlement.expiresAt).toLocaleDateString(
+                              undefined,
+                              {
+                                year: "numeric",
+                                month: "short",
+                                day: "numeric",
+                              }
+                            )}
+                          </dd>
+                        </div>
+                      )}
                   </dl>
                 )}
 
-                {entitlement?.plan === "pro" && entitlement.licenceType === "monthly" && (
-                  <div className="mt-4 border-t border-line pt-3">
-                    {entitlement.cancelAtCycleEnd || entitlement.status === "cancelled" ? (
-                      <p className="text-xs text-amber-200">
-                        Your monthly subscription is set to cancel at the end of the current cycle.
-                      </p>
-                    ) : confirmCancelSub ? (
-                      <div className="flex flex-wrap items-center gap-2">
-                        <span className="text-xs text-muted">
-                          Cancel Pro Monthly at cycle end?
-                        </span>
-                        <Button
-                          type="button"
-                          size="sm"
-                          disabled={cancelBusy}
-                          onClick={handleCancelSubscription}
-                        >
-                          {cancelBusy ? "Cancelling..." : "Confirm Cancel"}
-                        </Button>
+                {entitlement?.plan === "pro" &&
+                  (entitlement.licenceType === "monthly" ||
+                    entitlement.licenceType === "yearly") && (
+                    <div className="mt-4 border-t border-line pt-3">
+                      {entitlement.cancelAtCycleEnd ||
+                      entitlement.status === "cancelled" ? (
+                        <p className="text-xs text-amber-200">
+                          Your{" "}
+                          {entitlement.licenceType === "yearly"
+                            ? "yearly"
+                            : "monthly"}{" "}
+                          subscription is set to cancel at the end of the
+                          current cycle.
+                        </p>
+                      ) : confirmCancelSub ? (
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span className="text-xs text-muted">
+                            Cancel Pro{" "}
+                            {entitlement.licenceType === "yearly"
+                              ? "Yearly"
+                              : "Monthly"}{" "}
+                            at cycle end?
+                          </span>
+                          <Button
+                            type="button"
+                            size="sm"
+                            disabled={cancelBusy}
+                            onClick={handleCancelSubscription}
+                          >
+                            {cancelBusy ? "Cancelling..." : "Confirm Cancel"}
+                          </Button>
+                          <Button
+                            type="button"
+                            variant="outline"
+                            size="sm"
+                            disabled={cancelBusy}
+                            onClick={() => setConfirmCancelSub(false)}
+                          >
+                            Keep Subscription
+                          </Button>
+                        </div>
+                      ) : (
                         <Button
                           type="button"
                           variant="outline"
                           size="sm"
-                          disabled={cancelBusy}
-                          onClick={() => setConfirmCancelSub(false)}
+                          onClick={() => setConfirmCancelSub(true)}
                         >
-                          Keep Subscription
+                          Cancel{" "}
+                          {entitlement.licenceType === "yearly"
+                            ? "Yearly"
+                            : "Monthly"}{" "}
+                          Subscription
                         </Button>
-                      </div>
-                    ) : (
-                      <Button
-                        type="button"
-                        variant="outline"
-                        size="sm"
-                        onClick={() => setConfirmCancelSub(true)}
-                      >
-                        Cancel Monthly Subscription
-                      </Button>
-                    )}
-                    {cancelNotice && (
-                      <p className="mt-2 text-xs text-lime">{cancelNotice}</p>
-                    )}
-                  </div>
-                )}
+                      )}
+                      {cancelNotice && (
+                        <p className="mt-2 text-xs text-lime">{cancelNotice}</p>
+                      )}
+                    </div>
+                  )}
 
                 {entitlement?.plan === "pro" && entitlement.licenceType === "lifetime" && (
                   <p className="mt-3 border-t border-line pt-3 text-xs text-lime">
@@ -356,26 +538,56 @@ export default function AccountPage() {
                     </p>
                     <p className="mt-1 text-sm text-muted">
                       {extInstalled === true
-                        ? "Clipki extension detected in this browser."
+                        ? extConnected
+                          ? `Connected as ${extConnectedEmail || user.email || "your Clipki account"}.`
+                          : "Clipki extension detected in this browser (not connected yet)."
                         : extInstalled === false
                           ? "Clipki extension not detected in this browser."
                           : "Checking extension availability..."}
                     </p>
                   </div>
+                  {extInstalled === true && (
+                    <span
+                      className={`rounded-full px-2.5 py-1 font-mono text-xs ${
+                        extConnected
+                          ? "bg-lime/15 text-lime"
+                          : "bg-white/10 text-muted"
+                      }`}
+                    >
+                      {extConnected ? "Connected" : "Not Connected"}
+                    </span>
+                  )}
                 </div>
 
                 <div className="mt-4 flex flex-wrap items-center gap-3">
                   {extInstalled === false && (
                     <InstallClipkiButton label="Add Clipki to Chrome" size="sm" />
                   )}
-                  <Button
-                    type="button"
-                    size="sm"
-                    disabled={bridgeBusy || !isApiConfigured()}
-                    onClick={handleConnectExtension}
-                  >
-                    {bridgeBusy ? "Connecting..." : "Connect Extension"}
-                  </Button>
+                  {!extConnected && (
+                    <Button
+                      type="button"
+                      size="sm"
+                      disabled={bridgeBusy || !isApiConfigured()}
+                      onClick={handleConnectExtension}
+                    >
+                      {bridgeBusy
+                        ? "Connecting..."
+                        : bridgeCode || bridgeError
+                          ? "Try Again"
+                          : "Connect Extension"}
+                    </Button>
+                  )}
+                  {extConnected && (
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      disabled={bridgeBusy}
+                      onClick={() => void refreshExtensionStatus()}
+                    >
+                      Refresh Status
+                    </Button>
+                  )}
                   <Button
                     type="button"
                     variant="outline"
@@ -387,8 +599,87 @@ export default function AccountPage() {
                   </Button>
                 </div>
 
-                {bridgeStatus && (
-                  <p className="mt-3 text-xs text-lime">{bridgeStatus}</p>
+                {(entitlement?.plan === "pro" || deviceStatus?.bound) && (
+                  <div className="mt-4 border-t border-line pt-4 space-y-3">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div>
+                        <p className="font-mono text-xs uppercase tracking-[0.1em] text-muted">
+                          Registered Pro Device (1 Active Device)
+                        </p>
+                        <p className="mt-1 text-xs text-muted">
+                          Pro access can be active on one device at a time.
+                          Release your current device before moving Pro to
+                          another device.
+                        </p>
+                        <p className="mt-1.5 text-xs text-white">
+                          {deviceStatus?.bound
+                            ? `${deviceStatus.deviceLabel || "Chrome Extension"} • Last active ${
+                                deviceStatus.lastActiveAt
+                                  ? new Date(deviceStatus.lastActiveAt).toLocaleDateString(undefined, {
+                                      year: "numeric",
+                                      month: "short",
+                                      day: "numeric",
+                                    })
+                                  : "recently"
+                              }`
+                            : "No active Pro device registered yet."}
+                        </p>
+                      </div>
+                    </div>
+
+                    {deviceStatus?.bound && (
+                      confirmReleaseDevice ? (
+                        <div className="rounded-md border border-amber-500/40 bg-amber-500/10 p-3 space-y-2">
+                          <p className="text-xs text-amber-100">
+                            Releasing this device will immediately disconnect Pro on{" "}
+                            <strong>{deviceStatus.deviceLabel || "the active Chrome installation"}</strong>{" "}
+                            so you can activate Pro on a new or reinstalled Chrome. Continue?
+                          </p>
+                          <div className="flex flex-wrap gap-2">
+                            <Button
+                              type="button"
+                              size="sm"
+                              disabled={releaseBusy}
+                              onClick={handleReleaseDevice}
+                            >
+                              {releaseBusy ? "Releasing..." : "Confirm Release Device"}
+                            </Button>
+                            <Button
+                              type="button"
+                              variant="outline"
+                              size="sm"
+                              disabled={releaseBusy}
+                              onClick={() => setConfirmReleaseDevice(false)}
+                            >
+                              Cancel
+                            </Button>
+                          </div>
+                        </div>
+                      ) : (
+                        <Button
+                          type="button"
+                          variant="outline"
+                          size="sm"
+                          disabled={releaseBusy || !isApiConfigured()}
+                          onClick={() => setConfirmReleaseDevice(true)}
+                        >
+                          Release / Transfer Device
+                        </Button>
+                      )
+                    )}
+                  </div>
+                )}
+
+                {bridgeConnectedSuccess && (
+                  <div className="mt-3 rounded-md border border-lime/35 bg-lime/10 p-3">
+                    <p className="text-xs font-semibold text-lime">
+                      Clipki Extension Connected
+                    </p>
+                    <p className="mt-1 text-xs text-white/90">
+                      Your account is now connected to the Clipki extension.
+                      You&apos;re ready to start clipping.
+                    </p>
+                  </div>
                 )}
 
                 {bridgeError && (
@@ -396,9 +687,19 @@ export default function AccountPage() {
                 )}
 
                 {bridgeCode && (
-                  <div className="mt-3 rounded-md border border-line bg-surface/80 p-3">
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                      <code className="break-all font-mono text-xs text-white">
+                  <div className="mt-3 rounded-md border border-line bg-surface/80 p-3.5 space-y-2.5">
+                    <div>
+                      <p className="text-xs font-semibold text-white">
+                        Can&apos;t connect automatically?
+                      </p>
+                      <p className="mt-1 text-xs text-muted">
+                        Try connecting manually using the backup code below. Open
+                        Clipki in Chrome → Settings → Account → Having trouble
+                        connecting? → Enter connection code.
+                      </p>
+                    </div>
+                    <div className="flex flex-wrap items-center justify-between gap-2 rounded border border-line bg-ink/70 px-3 py-2">
+                      <code className="break-all font-mono text-xs text-lime">
                         {bridgeCode}
                       </code>
                       <Button
@@ -410,6 +711,9 @@ export default function AccountPage() {
                         {copiedCode ? "Copied" : "Copy Code"}
                       </Button>
                     </div>
+                    <p className="text-[11px] text-muted">
+                      This code expires after 5 minutes.
+                    </p>
                   </div>
                 )}
               </div>
@@ -421,14 +725,15 @@ export default function AccountPage() {
                       Upgrade to Clipki Pro
                     </p>
                     <p className="mt-1 text-sm text-muted">
-                      Unlock unlimited exports, 50 saved clips, 2K QHD remaster,
-                      and Maximum de-blur.
+                      Unlock YouTube, Twitch &amp; Kick clipping, 50 saved
+                      clips, unlimited exports, 2K Enhanced Export, Moment
+                      Finder, AI Subtitles, trimming, and Batch ZIP export.
                     </p>
                     <div className="mt-4 flex flex-wrap items-center gap-3">
-                      <PlanCheckoutButton planType="lifetime" />
-                      <span className="text-xs text-muted">
-                        Monthly &amp; Yearly subscriptions coming later.
-                      </span>
+                      <PlanCheckoutButton planType="lifetime" label="Get Lifetime" />
+                      <Button asChild variant="outline" size="md">
+                        <Link href="/pricing">Compare All Plans</Link>
+                      </Button>
                     </div>
                   </div>
                 )}

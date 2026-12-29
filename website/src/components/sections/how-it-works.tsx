@@ -11,19 +11,19 @@ const STEPS = [
   {
     number: "01",
     title: "Select your regions",
-    body: "Draw one frame over the streamer cam and one over the gameplay, or use a single vertical frame.",
+    body: "Draw one frame for a single vertical shot, or two frames to stack a speaker, reaction, or screen share.",
     tag: "READY TO CLIP",
   },
   {
     number: "02",
     title: "Capture in real time",
-    body: "Hit record while the video plays. Both regions are captured into a vertical composition right in your browser tab.",
+    body: "Hit record while the video plays. Your selected regions are captured into a clean layout right in your browser tab.",
     tag: "RECORDING",
   },
   {
     number: "03",
     title: "Preview and export locally",
-    body: "Add a caption bubble, trim the clip, preview the vertical layout, and export directly to your device.",
+    body: "Add an optional title banner, preview your clip, and save it straight to your device. Want more control? Unlock AI subtitles, trimming and additional video shapes with Pro.",
     tag: "CLIP READY",
   },
 ] as const;
@@ -74,7 +74,7 @@ function ExtensionSidebarStage({ activeStep }: { activeStep: number }) {
                     <div className="flex items-center gap-2.5">
                       <span className="h-4 w-5 rounded-[4px] border-2 border-lime" />
                       <span className="text-sm font-medium text-white">
-                        Streamer cam
+                        Speaker / Cam
                       </span>
                     </div>
                     <span className="font-mono text-xs text-muted">Top</span>
@@ -83,7 +83,7 @@ function ExtensionSidebarStage({ activeStep }: { activeStep: number }) {
                     <div className="flex items-center gap-2.5">
                       <span className="h-4 w-5 rounded-[4px] border-2 border-green" />
                       <span className="text-sm font-medium text-white">
-                        Gameplay
+                        Main Video
                       </span>
                     </div>
                     <span className="font-mono text-xs text-muted">Bottom</span>
