@@ -1,29 +1,38 @@
-import { fixWebmDuration } from '../shared/utils';
+import { fixWebmDuration, fixMp4Duration } from '../shared/utils';
 import { getActiveVideoElement } from './videoBounds';
 
 export interface DirectRecordingSession {
   stop: () => Promise<Blob>;
 }
 
+interface CachedVideoAudio {
+  source: MediaElementAudioSourceNode;
+  dest: MediaStreamAudioDestinationNode;
+}
+
 let cachedAudioCtx: AudioContext | null = null;
-let cachedAudioSourceNode: MediaElementAudioSourceNode | null = null;
-let cachedAudioDest: MediaStreamAudioDestinationNode | null = null;
+const videoAudioMap = new WeakMap<HTMLVideoElement, CachedVideoAudio>();
 
 function getOrCreateAudioTrack(video: HTMLVideoElement): MediaStreamTrack | null {
   try {
-    if (!cachedAudioCtx) {
-      cachedAudioCtx = new (window.AudioContext || (window as any).webkitAudioContext)({ latencyHint: 'playback' });
+    if (!cachedAudioCtx || cachedAudioCtx.state === 'closed') {
+      cachedAudioCtx = new (window.AudioContext || (window as any).webkitAudioContext)({ latencyHint: 'interactive' });
     }
     if (cachedAudioCtx.state === 'suspended') {
       cachedAudioCtx.resume().catch(() => {});
     }
-    if (!cachedAudioSourceNode) {
-      cachedAudioSourceNode = cachedAudioCtx.createMediaElementSource(video);
-      cachedAudioDest = cachedAudioCtx.createMediaStreamDestination();
-      cachedAudioSourceNode.connect(cachedAudioDest);
-      cachedAudioSourceNode.connect(cachedAudioCtx.destination);
+
+    let cached = videoAudioMap.get(video);
+    if (!cached) {
+      const source = cachedAudioCtx.createMediaElementSource(video);
+      const dest = cachedAudioCtx.createMediaStreamDestination();
+      source.connect(dest);
+      source.connect(cachedAudioCtx.destination);
+      cached = { source, dest };
+      videoAudioMap.set(video, cached);
     }
-    return cachedAudioDest?.stream.getAudioTracks()[0] || null;
+
+    return cached.dest.stream.getAudioTracks()[0] || null;
   } catch (err) {
     console.warn('Clipnu: WebAudio track extraction warning:', err);
     return null;
@@ -43,12 +52,12 @@ export async function startDirectVideoRecording(): Promise<DirectRecordingSessio
   }
 
   try {
-    // 1. Capture stream directly from the YouTube HTMLMediaElement surface
+    // 1. Capture stream directly from the YouTube HTMLMediaElement surface at native frame rate
     let rawStream: MediaStream | null = null;
     if (typeof (video as any).captureStream === 'function') {
-      rawStream = (video as any).captureStream(30);
+      rawStream = (video as any).captureStream();
     } else if (typeof (video as any).mozCaptureStream === 'function') {
-      rawStream = (video as any).mozCaptureStream(30);
+      rawStream = (video as any).mozCaptureStream();
     }
 
     if (!rawStream || rawStream.getVideoTracks().length === 0) {
@@ -71,15 +80,19 @@ export async function startDirectVideoRecording(): Promise<DirectRecordingSessio
 
     const recordingStream = new MediaStream(tracks);
 
-    // 3. Setup MediaRecorder with native VP8/Opus
-    let mimeType = 'video/webm;codecs=vp8,opus';
-    if (!MediaRecorder.isTypeSupported(mimeType)) {
-      mimeType = 'video/webm';
-    }
+    // 3. Setup MediaRecorder prioritizing native MP4 (avc1 + AAC), then VP8 WebM, then H.264 WebM fallback
+    const candidateMimes = [
+      'video/mp4;codecs=avc1,mp4a.40.2',
+      'video/webm;codecs=vp8,opus',
+      'video/webm;codecs=h264,opus',
+      'video/webm;codecs=vp9,opus',
+      'video/webm',
+    ];
+    const mimeType = candidateMimes.find((t) => MediaRecorder.isTypeSupported(t)) || 'video/webm';
 
     const recorderOptions: MediaRecorderOptions = {
       mimeType,
-      videoBitsPerSecond: 14_000_000, // 14 Mbps for lossless detail retention in zoomed/cropped slices
+      videoBitsPerSecond: 8_000_000, // 8 Mbps: crisp detail without software-encoder frame drops
       audioBitsPerSecond: 128_000,
     };
 
@@ -99,42 +112,42 @@ export async function startDirectVideoRecording(): Promise<DirectRecordingSessio
       }
     };
 
-    mediaRecorder.start(250); // Emit chunks every 250ms so trailing data is never trapped in a large 1000ms timeslice
-    console.log('Clipnu: Direct Video Element capture active (pure native video, zero monitor/GPU overhead)');
+    mediaRecorder.start(1000); // Standard 1000ms cluster interval for smooth keyframe pacing
+    console.log('Clipnu: Direct Video Element capture active:', mimeType);
 
     return {
       stop: async (): Promise<Blob> => {
         return new Promise<Blob>((resolve) => {
-          mediaRecorder.onstop = async () => {
+          let settled = false;
+          const finalize = async () => {
+            if (settled) return;
+            settled = true;
             const durationSec = Math.max(0.1, (Date.now() - startTime) / 1000);
             let finalBlob = new Blob(chunks, { type: mediaRecorder.mimeType || mimeType });
-            if (finalBlob.size > 0 && finalBlob.type.includes('webm')) {
+            if (finalBlob.size > 0) {
               try {
-                finalBlob = await fixWebmDuration(finalBlob, durationSec);
+                if (finalBlob.type.includes('mp4')) {
+                  finalBlob = await fixMp4Duration(finalBlob, durationSec);
+                } else if (finalBlob.type.includes('webm')) {
+                  finalBlob = await fixWebmDuration(finalBlob, durationSec);
+                }
               } catch {}
             }
             resolve(finalBlob);
           };
 
-          // 1. Force flush of uncommitted encoder buffer
-          try {
-            if (mediaRecorder.state === 'recording') {
-              mediaRecorder.requestData();
-            }
-          } catch (e) {
-            console.warn('Clipnu: mediaRecorder.requestData warning:', e);
-          }
+          mediaRecorder.onstop = finalize;
 
-          // 2. Allow 200ms pipeline drain period so all in-flight lookahead frames finish encoding
-          setTimeout(() => {
-            try {
-              if (mediaRecorder.state !== 'inactive') {
-                mediaRecorder.stop();
-              }
-            } catch (err) {
-              resolve(new Blob(chunks, { type: mimeType }));
+          // mediaRecorder.stop() flushes all uncommitted buffered frames before firing onstop
+          try {
+            if (mediaRecorder.state !== 'inactive') {
+              mediaRecorder.stop();
+            } else {
+              finalize();
             }
-          }, 200);
+          } catch (err) {
+            finalize();
+          }
         });
       },
     };

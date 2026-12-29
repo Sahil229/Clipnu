@@ -294,7 +294,7 @@ export const VideoSelectionOverlay: React.FC<VideoSelectionOverlayProps> = ({
         top: `${contentBounds.top}px`,
         width: `${contentBounds.width}px`,
         height: `${contentBounds.height}px`,
-        pointerEvents: isRecording ? 'none' : 'auto',
+        pointerEvents: !isRecording && activeFrame ? 'auto' : 'none',
       }}
       onMouseDown={!isRecording && activeFrame ? handleBackdropMouseDown : undefined}
     >

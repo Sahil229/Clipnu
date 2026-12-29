@@ -194,6 +194,7 @@ export type ExtensionAuthStatus =
   | 'disconnected'
   | 'connecting'
   | 'connected'
+  | 'device_limit'
   | 'expired'
   | 'error';
 
@@ -208,11 +209,13 @@ export interface ExtensionAuthState {
   userId: string | null;
   email: string | null;
   plan: 'free' | 'pro';
-  licenceType: 'none' | 'monthly' | 'lifetime';
+  licenceType: 'none' | 'monthly' | 'yearly' | 'lifetime';
   entitlementStatus: 'active' | 'paused' | 'past_due' | 'cancelled' | 'expired' | null;
   expiresAt: string | null;
   usage?: ExtensionUsageSummary;
+  activeDeviceLabel?: string | null;
   lastVerifiedAt: number | null;
+  backendReachable?: boolean;
   errorMessage: string | null;
 }
 

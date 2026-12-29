@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "name": "Clipki",
   "version": "0.1.1",
-  "description": "Record and crop YouTube videos into 9:16 vertical clips with split-screen framing and custom captions.",
+  "description": "Capture moments in real time as you watch YouTube, Twitch, and Kick. Frame, add subtitles, and export short-form clips locally.",
   "icons": {
     "16": "icons/icon-16.png",
     "48": "icons/icon-48.png",

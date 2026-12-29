@@ -8,13 +8,14 @@ import ReactDOM from 'react-dom/client';
 import OverlayApp from '../overlay/OverlayApp';
 import overlayStyles from '../overlay/Overlay.css?inline';
 import { ExtensionMessage } from '../shared/types';
-import { youtubeDetector } from './detector';
+import { platformAdapter } from './platformAdapter';
 import { ensureArchivoFontLoaded } from '../shared/archivoFont';
 
 const HOST_ID = 'clipnu-overlay-host';
 
 let toggleOverlayFn: (() => void) | null = null;
 let setFullscreenStateFn: ((isFullscreen: boolean) => void) | null = null;
+let pendingToggle = false;
 
 function injectGoogleFonts(): void {
   const fontId = 'clipnu-archivo-font';
@@ -27,10 +28,13 @@ function injectGoogleFonts(): void {
   }
 }
 
-function mountClipnuOverlay(): void {
-  // Prevent duplicate hosts
-  if (document.getElementById(HOST_ID)) {
-    return;
+function mountClipnuOverlay(replaceStale = false): void {
+  const existingHost = document.getElementById(HOST_ID);
+  if (existingHost) {
+    if (!replaceStale) {
+      return;
+    }
+    existingHost.remove();
   }
 
   ensureArchivoFontLoaded().catch(() => {});
@@ -74,6 +78,10 @@ function mountClipnuOverlay(): void {
       <OverlayApp
         onRegisterToggle={(fn) => {
           toggleOverlayFn = fn;
+          if (pendingToggle) {
+            pendingToggle = false;
+            fn();
+          }
         }}
         onRegisterFullscreen={(fn) => {
           setFullscreenStateFn = fn;
@@ -85,22 +93,26 @@ function mountClipnuOverlay(): void {
     </React.StrictMode>
   );
 
-  // Start YouTube video detector
-  youtubeDetector.init();
+  // Start unified multi-platform detector (YouTube via detector.ts, plus Twitch & Kick)
+  platformAdapter.init();
 }
 
 // Initialize when DOM is ready
-function ensureInitialized(): void {
+function ensureInitialized(replaceStale = false): void {
   if (document.body) {
-    mountClipnuOverlay();
+    mountClipnuOverlay(replaceStale);
   } else {
-    document.addEventListener('DOMContentLoaded', mountClipnuOverlay, { once: true });
+    document.addEventListener('DOMContentLoaded', () => mountClipnuOverlay(replaceStale), { once: true });
   }
 }
 
-// Only initialize Clipnu in the main/top-level YouTube window (never in sandboxed subframes/iframes)
-if (typeof window === 'undefined' || window.top === window.self) {
-  ensureInitialized();
+// Only initialize Clipnu in the main/top-level window (never in sandboxed subframes/iframes)
+if (
+  (typeof window === 'undefined' || window.top === window.self) &&
+  !(globalThis as any).__CLIPNU_CONTENT_INITIALIZED__
+) {
+  (globalThis as any).__CLIPNU_CONTENT_INITIALIZED__ = true;
+  ensureInitialized(true);
 
   // Handle YouTube SPA navigation without duplicating instances
   window.addEventListener('yt-navigate-finish', () => {
@@ -119,20 +131,23 @@ if (typeof window === 'undefined' || window.top === window.self) {
 
   // Listen for messages from background script (e.g. toolbar icon click)
   chrome.runtime.onMessage.addListener(
-    (message: ExtensionMessage, _sender, sendResponse) => {
+    (message: ExtensionMessage, sender, sendResponse) => {
+      if (sender.id !== chrome.runtime.id || !message || typeof message.type !== 'string') {
+        return false;
+      }
       if (message.type === 'TOGGLE_OVERLAY') {
         if (toggleOverlayFn) {
+          pendingToggle = false;
           toggleOverlayFn();
           sendResponse({ success: true });
         } else {
+          pendingToggle = true;
           ensureInitialized();
-          setTimeout(() => {
-            if (toggleOverlayFn) toggleOverlayFn();
-          }, 50);
           sendResponse({ success: true, deferred: true });
         }
+        return false;
       }
-      return true;
+      return false;
     }
   );
 }

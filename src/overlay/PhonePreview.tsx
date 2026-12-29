@@ -1,10 +1,13 @@
 import React, { useRef, useState, useEffect, useCallback, useMemo } from 'react';
-import { CompositionRatio, FrameRegionSelection } from '../shared/types';
+import { AiCaptionsData, AspectRatioOption, BrandingConfig, CompositionRatio, FrameRegionSelection } from '../shared/types';
+import { findActiveAiCaption } from '../ai/captionSegmenter';
 import { getActiveVideoElement } from '../content/videoBounds';
 import { formatTimestamp } from '../shared/utils';
 import { reportPlaybackDiagnostic } from '../shared/playbackDiagnostics';
 import { breakCaptionLines, computeBubbleLayout } from '../shared/captionBubble';
 import { ensureArchivoFontLoaded } from '../shared/archivoFont';
+import { computeResponsiveBrandingFit, formatBrandingHandle, getBrandingPreviewPositionStyle } from './brandingOverlay';
+import { calculateCropRect } from './renderMath';
 
 export interface PhonePreviewProps {
   mode: 'live' | 'review' | 'idle';
@@ -25,10 +28,14 @@ export interface PhonePreviewProps {
   initialDuration?: number;
   trimStart?: number;
   trimEnd?: number;
+  trimmingActive?: boolean;
   onDurationLoaded?: (dur: number) => void;
   isLoading?: boolean;
   loadingText?: string;
   isDirectElement?: boolean;
+  branding?: BrandingConfig;
+  aspectRatio?: AspectRatioOption;
+  aiCaptions?: AiCaptionsData | null;
 }
 
 // Helper to draw video content with proportional cover-fitting and interactive scale/pan
@@ -84,9 +91,7 @@ function drawCoverCropped(
 
   ctx.imageSmoothingEnabled = true;
   ctx.imageSmoothingQuality = 'high';
-  ctx.filter = 'contrast(1.04) saturate(1.06)';
   ctx.drawImage(video, cropSx, cropSy, cropSw, cropSh, 0, 0, dW, dH);
-  ctx.filter = 'none';
 }
 
 export const PhonePreview: React.FC<PhonePreviewProps> = ({
@@ -108,20 +113,32 @@ export const PhonePreview: React.FC<PhonePreviewProps> = ({
   initialDuration,
   trimStart,
   trimEnd,
+  trimmingActive = false,
   onDurationLoaded,
   isLoading = false,
   loadingText,
   isDirectElement = false,
+  branding,
+  aspectRatio = '9:16',
+  aiCaptions,
 }) => {
+  const isHorizontalLayout = aspectRatio === '16:9';
+  const aspectCssClass = `aspect-${aspectRatio.replace(':', '-')}`;
   const screenRef = useRef<HTMLDivElement>(null);
   const isDraggingCaptionRef = useRef(false);
 
   // Active Zoom & Scale Mode ('top' | 'bottom' | null)
   const [zoomSlice, setZoomSlice] = useState<'top' | 'bottom' | null>(null);
+  const zoomOverlayRef = useRef<HTMLDivElement | null>(null);
+
+  const getMinZoomScale = useCallback((_frame?: FrameRegionSelection | null) => {
+    return 0.4;
+  }, []);
 
   // Canvas refs for drawing the cropped regions
   const canvas1Ref = useRef<HTMLCanvasElement>(null);
   const canvas2Ref = useRef<HTMLCanvasElement>(null);
+  const bgContextCanvasRef = useRef<HTMLCanvasElement>(null);
 
   // Video elements for review playback
   const reviewVideoRef = useRef<HTMLVideoElement>(null);
@@ -132,6 +149,49 @@ export const PhonePreview: React.FC<PhonePreviewProps> = ({
   const [isMuted, setIsMuted] = useState(false);
   const [currentTime, setCurrentTime] = useState(0);
   const [duration, setDuration] = useState(0);
+  const [playbackError, setPlaybackError] = useState<string | null>(null);
+  const prevTrimStartRef = useRef<number | undefined>(trimStart);
+  const trimOriginPendingRef = useRef<boolean>(false);
+  const pendingSeekRef = useRef<{ video: HTMLVideoElement; target: number } | null>(null);
+
+  // Serialize seeks and defer until HAVE_CURRENT_DATA so WebM MediaRecorder streams never receive concurrent seeks
+  const safeSeekVideo = useCallback((vid: HTMLVideoElement, targetTime: number, onAfterSeek?: () => void) => {
+    if (!vid || !Number.isFinite(targetTime) || targetTime < 0) return;
+
+    const executeSeek = () => {
+      if (vid.readyState < HTMLMediaElement.HAVE_CURRENT_DATA) {
+        const onReady = () => {
+          vid.removeEventListener('loadeddata', onReady);
+          safeSeekVideo(vid, targetTime, onAfterSeek);
+        };
+        vid.addEventListener('loadeddata', onReady, { once: true });
+        return;
+      }
+      if (vid.seeking) {
+        pendingSeekRef.current = { video: vid, target: targetTime };
+        return;
+      }
+      try {
+        vid.currentTime = targetTime;
+        const onSeeked = () => {
+          vid.removeEventListener('seeked', onSeeked);
+          const next = pendingSeekRef.current;
+          if (next && next.video === vid) {
+            const nextTarget = next.target;
+            pendingSeekRef.current = null;
+            if (Math.abs(nextTarget - vid.currentTime) > 0.03) {
+              safeSeekVideo(vid, nextTarget, onAfterSeek);
+              return;
+            }
+          }
+          onAfterSeek?.();
+        };
+        vid.addEventListener('seeked', onSeeked, { once: true });
+      } catch {}
+    };
+
+    executeSeek();
+  }, []);
 
   const effectiveDuration =
     isFinite(duration) && duration > 0
@@ -155,6 +215,35 @@ export const PhonePreview: React.FC<PhonePreviewProps> = ({
     ensureArchivoFontLoaded().catch(() => {});
   }, []);
 
+  const activeAiMatch = useMemo(() => {
+    if (!aiCaptions?.segments?.length) return null;
+    const lookupTime =
+      currentTime > 0
+        ? currentTime
+        : typeof trimStart === 'number' && trimStart > 0
+        ? trimStart
+        : aiCaptions.segments[0]?.start ?? 0;
+    return findActiveAiCaption(aiCaptions.segments, lookupTime);
+  }, [aiCaptions, currentTime, trimStart]);
+
+  const activeAiFontSize = useMemo(() => {
+    if (!activeAiMatch?.segment?.words?.length) return 13;
+    const previewWidth = screenRef.current?.clientWidth || (aspectRatio === '16:9' ? 320 : 212);
+    const maxInner = Math.max(100, previewWidth * 0.9 - 24);
+    const longestWordChars = activeAiMatch.segment.words.reduce((m, w) => Math.max(m, w.word.length), 0);
+    const estWidth = longestWordChars * 13 * 0.62;
+    if (estWidth <= maxInner) return 13;
+    return Math.max(8.5, Math.floor((13 * (maxInner / estWidth)) * 10) / 10);
+  }, [activeAiMatch, aspectRatio]);
+
+  const brandingFontSize = useMemo(() => {
+    if (!branding?.enabled) return 10;
+    const handle = formatBrandingHandle(branding.handle);
+    if (!handle) return 10;
+    const previewWidth = screenRef.current?.clientWidth || (aspectRatio === '16:9' ? 320 : 212);
+    return computeResponsiveBrandingFit(handle, previewWidth, 10, 7, 8, 12).fontSize;
+  }, [branding?.enabled, branding?.handle, aspectRatio]);
+
   // Authentic Instagram Reels Caption Bubble Layout for Phone Preview
   const previewLayout = useMemo(() => {
     if (!captionText || !captionText.trim()) return null;
@@ -176,6 +265,11 @@ export const PhonePreview: React.FC<PhonePreviewProps> = ({
       lastComposedUrlRef.current = composedBlobUrl;
       const vid = composedVideoRef.current;
       vid.pause();
+      setIsPlaying(false);
+    } else if (!composedBlobUrl) {
+      lastComposedUrlRef.current = null;
+      lastReviewUrlRef.current = null;
+      setZoomSlice(null);
       setIsPlaying(false);
     }
   }, [composedBlobUrl]);
@@ -207,7 +301,7 @@ export const PhonePreview: React.FC<PhonePreviewProps> = ({
       reviewD2WRef.current = w;
       reviewD2HRef.current = h;
     }
-  }, [mode, ratio, effectiveSplit]);
+  }, [mode, ratio, effectiveSplit, aspectRatio, composedBlobUrl]);
 
   // =========================================================================
   // 1. LIVE PREVIEW RENDER LOOP (RECORDING / READY MODE)
@@ -219,15 +313,17 @@ export const PhonePreview: React.FC<PhonePreviewProps> = ({
     let animId: number;
     let isRunning = true;
     let lastDrawTime = 0;
+    let drewPausedFrame = false;
 
     const renderLive = (now: number) => {
       if (!isRunning) return;
 
-      // Throttle live canvas updates to ~20 FPS (50ms interval) for 0% compositor lag
+      // Throttle live canvas updates to ~20 FPS (50ms interval) and skip redundant draws while paused
       if (now - lastDrawTime >= 50) {
         lastDrawTime = now;
         const video = getActiveVideoElement();
-        if (video && video.readyState >= 2) {
+        if (video && video.readyState >= 2 && (!video.paused || !drewPausedFrame)) {
+          drewPausedFrame = video.paused;
           const vW = video.videoWidth || 1920;
           const vH = video.videoHeight || 1080;
 
@@ -304,6 +400,120 @@ export const PhonePreview: React.FC<PhonePreviewProps> = ({
     };
   }, [mode, frame1, frame2]);
 
+  // Unified pixel-aligned preview-only 2D transform:
+  // Maps the complete original selected capture area [sx, sy, sw, sh] into the workspace
+  // so the output frame (canvas1/canvas2) and dimmed context canvas (bgContextCanvasRef)
+  // align to the exact subpixel. Export pipeline in composerV2.ts is untouched.
+  const computeAlignedGeometry = useCallback(
+    (
+      video: HTMLVideoElement,
+      frame: FrameRegionSelection,
+      outW: number,
+      outH: number,
+      bgW: number,
+      bgH: number
+    ) => {
+      const vW = video.videoWidth || 1920;
+      const vH = video.videoHeight || 1080;
+      let sx = frame.normalized.x * vW;
+      let sy = frame.normalized.y * vH;
+      let sw = frame.normalized.width * vW;
+      let sh = frame.normalized.height * vH;
+
+      if (!isDirectElement && frame.contentBounds && frame.viewport && frame.viewport.width > 0) {
+        const scaleX = vW / frame.viewport.width;
+        const scaleY = vH / frame.viewport.height;
+        const videoX = frame.contentBounds.left * scaleX;
+        const videoY = frame.contentBounds.top * scaleY;
+        const videoW = frame.contentBounds.width * scaleX;
+        const videoH = frame.contentBounds.height * scaleY;
+        sx = Math.max(0, videoX + frame.normalized.x * videoW);
+        sy = Math.max(0, videoY + frame.normalized.y * videoH);
+        sw = Math.min(vW - sx, frame.normalized.width * videoW);
+        sh = Math.min(vH - sy, frame.normalized.height * videoH);
+      }
+      if (sw <= 0 || sh <= 0) return null;
+
+      const userScale = typeof frame.scale === 'number' && Number.isFinite(frame.scale) ? Math.max(0.4, Math.min(3.0, frame.scale)) : 1.0;
+      const panX = frame.panOffset?.x || 0;
+      const panY = frame.panOffset?.y || 0;
+
+      const coverScale = Math.max(outW / sw, outH / sh);
+      const fullW = sw * coverScale * userScale;
+      const fullH = sh * coverScale * userScale;
+      const fullX = bgW / 2 - fullW / 2 - panX * outW * userScale;
+      const fullY = bgH / 2 - fullH / 2 - panY * outH * userScale;
+      const outX = (bgW - outW) / 2;
+      const outY = (bgH - outH) / 2;
+
+      return { sx, sy, sw, sh, fullX, fullY, fullW, fullH, outX, outY };
+    },
+    [isDirectElement]
+  );
+
+  const drawFrameWithParity = useCallback(
+    (
+      ctx: CanvasRenderingContext2D,
+      video: HTMLVideoElement,
+      frame: FrameRegionSelection,
+      dW: number,
+      dH: number
+    ) => {
+      const bgW = bgContextCanvasRef.current?.clientWidth || dW;
+      const bgH = bgContextCanvasRef.current?.clientHeight || dH;
+      const geo = computeAlignedGeometry(video, frame, dW, dH, bgW, bgH);
+      if (!geo) return;
+
+      ctx.fillStyle = '#000000';
+      ctx.fillRect(0, 0, dW, dH);
+      ctx.imageSmoothingEnabled = true;
+      ctx.imageSmoothingQuality = 'high';
+      ctx.drawImage(
+        video,
+        geo.sx,
+        geo.sy,
+        geo.sw,
+        geo.sh,
+        geo.fullX - geo.outX,
+        geo.fullY - geo.outY,
+        geo.fullW,
+        geo.fullH
+      );
+    },
+    [computeAlignedGeometry]
+  );
+
+  // Render full original selected capture area in workspace background during zoom/reposition mode
+  const renderZoomContextBackground = useCallback(
+    (video: HTMLVideoElement) => {
+      const bgCanvas = bgContextCanvasRef.current;
+      if (!bgCanvas || !zoomSlice || mode !== 'review' || composedBlobUrl) return;
+      const activeFrame = zoomSlice === 'top' ? frame1 : frame2;
+      if (!activeFrame) return;
+
+      const bgW = bgCanvas.clientWidth || 440;
+      const bgH = bgCanvas.clientHeight || 340;
+      if (bgCanvas.width !== bgW || bgCanvas.height !== bgH) {
+        bgCanvas.width = bgW;
+        bgCanvas.height = bgH;
+      }
+      const bgCtx = bgCanvas.getContext('2d');
+      if (!bgCtx) return;
+
+      const outW = (zoomSlice === 'top' ? canvas1Ref.current?.clientWidth : canvas2Ref.current?.clientWidth) || screenRef.current?.clientWidth || 175;
+      const outH = (zoomSlice === 'top' ? canvas1Ref.current?.clientHeight : canvas2Ref.current?.clientHeight) || screenRef.current?.clientHeight || 312;
+      const geo = computeAlignedGeometry(video, activeFrame, outW, outH, bgW, bgH);
+      if (!geo) return;
+
+      bgCtx.fillStyle = '#000000';
+      bgCtx.fillRect(0, 0, bgW, bgH);
+      bgCtx.imageSmoothingEnabled = true;
+      bgCtx.imageSmoothingQuality = 'high';
+      bgCtx.drawImage(video, geo.sx, geo.sy, geo.sw, geo.sh, geo.fullX, geo.fullY, geo.fullW, geo.fullH);
+    },
+    [zoomSlice, mode, composedBlobUrl, frame1, frame2, computeAlignedGeometry]
+  );
+
   // =========================================================================
   // 2. REVIEW PREVIEW RENDERER (REVIEW MODE)
   // =========================================================================
@@ -311,12 +521,20 @@ export const PhonePreview: React.FC<PhonePreviewProps> = ({
     const video = reviewVideoRef.current;
     if (!video || video.readyState < 1) return;
 
+    renderZoomContextBackground(video);
+
     const vW = video.videoWidth || 1920;
     const vH = video.videoHeight || 1080;
 
     // Render Frame 1 Top Slice
     if (frame1 && canvas1Ref.current) {
       const c1 = canvas1Ref.current;
+      if (c1.clientWidth > 0 && c1.clientHeight > 0 && (c1.width !== c1.clientWidth || c1.height !== c1.clientHeight)) {
+        c1.width = c1.clientWidth;
+        c1.height = c1.clientHeight;
+      }
+      reviewD1WRef.current = c1.clientWidth || reviewD1WRef.current;
+      reviewD1HRef.current = c1.clientHeight || reviewD1HRef.current;
       const ctx1 = c1.getContext('2d');
       if (ctx1) {
         let sx = Math.max(0, frame1.normalized.x * vW);
@@ -342,19 +560,7 @@ export const PhonePreview: React.FC<PhonePreviewProps> = ({
         if (sw > 0 && sh > 0) {
           const dW = reviewD1WRef.current;
           const dH = reviewD1HRef.current;
-          drawCoverCropped(
-            ctx1,
-            video,
-            sx,
-            sy,
-            sw,
-            sh,
-            dW,
-            dH,
-            frame1.scale || 1.0,
-            frame1.panOffset?.x || 0,
-            frame1.panOffset?.y || 0
-          );
+          drawFrameWithParity(ctx1, video, frame1, dW, dH);
         }
       }
     }
@@ -362,6 +568,12 @@ export const PhonePreview: React.FC<PhonePreviewProps> = ({
     // Render Frame 2 Bottom Slice
     if (frame2 && canvas2Ref.current) {
       const c2 = canvas2Ref.current;
+      if (c2.clientWidth > 0 && c2.clientHeight > 0 && (c2.width !== c2.clientWidth || c2.height !== c2.clientHeight)) {
+        c2.width = c2.clientWidth;
+        c2.height = c2.clientHeight;
+      }
+      reviewD2WRef.current = c2.clientWidth || reviewD2WRef.current;
+      reviewD2HRef.current = c2.clientHeight || reviewD2HRef.current;
       const ctx2 = c2.getContext('2d');
       if (ctx2) {
         let sx = Math.max(0, frame2.normalized.x * vW);
@@ -387,41 +599,26 @@ export const PhonePreview: React.FC<PhonePreviewProps> = ({
         if (sw > 0 && sh > 0) {
           const dW = reviewD2WRef.current;
           const dH = reviewD2HRef.current;
-          drawCoverCropped(
-            ctx2,
-            video,
-            sx,
-            sy,
-            sw,
-            sh,
-            dW,
-            dH,
-            frame2.scale || 1.0,
-            frame2.panOffset?.x || 0,
-            frame2.panOffset?.y || 0
-          );
+          drawFrameWithParity(ctx2, video, frame2, dW, dH);
         }
       }
     }
-  }, [frame1, frame2]);
+  }, [frame1, frame2, aspectRatio, isDirectElement, drawFrameWithParity, renderZoomContextBackground]);
 
   // Ensure raw review video paints first frame onto canvases immediately upon reviewBlobUrl assignment
   useEffect(() => {
     if (reviewBlobUrl && reviewBlobUrl !== lastReviewUrlRef.current && reviewVideoRef.current) {
       lastReviewUrlRef.current = reviewBlobUrl;
+      setPlaybackError(null);
       const vid = reviewVideoRef.current;
       vid.pause();
       setIsPlaying(false);
 
       const triggerDraw = () => {
+        if (vid.readyState < HTMLMediaElement.HAVE_CURRENT_DATA) return;
         // Skip past the initial 100ms keyframe/border artifact only for fallback tab capture
         if (!isDirectElement && vid.currentTime < 0.12 && isFinite(vid.duration) && vid.duration > 0.5) {
-          vid.currentTime = 0.12;
-          const onSeek = () => {
-            vid.removeEventListener('seeked', onSeek);
-            renderReviewFrame();
-          };
-          vid.addEventListener('seeked', onSeek, { once: true });
+          safeSeekVideo(vid, 0.12, () => renderReviewFrame());
         } else {
           renderReviewFrame();
         }
@@ -431,34 +628,59 @@ export const PhonePreview: React.FC<PhonePreviewProps> = ({
         triggerDraw();
       } else {
         vid.addEventListener('loadeddata', triggerDraw, { once: true });
-        vid.addEventListener('canplay', triggerDraw, { once: true });
       }
     }
   }, [reviewBlobUrl, renderReviewFrame]);
 
   // Review mode playback animation loop (hardware-synchronized via requestVideoFrameCallback)
   useEffect(() => {
-    if (mode !== 'review' || !isPlaying) return;
+    if (mode !== 'review' || !isPlaying || composedBlobUrl) return;
+
+    // Pause raw review video when composed video is active to avoid dual decoding
+    if (composedBlobUrl && reviewVideoRef.current && !reviewVideoRef.current.paused) {
+      reviewVideoRef.current.pause();
+    }
 
     let animId: number;
     let rfcId: number | null = null;
     let isRunning = true;
+    let lastSyncedTime = -1;
+    const syncInterval = aiCaptions?.segments?.length ? 0.08 : 0.15;
     const vid = reviewVideoRef.current;
 
-    const onFrame = () => {
+    const onFrame = (_now?: number, metadata?: { mediaTime?: number }) => {
       if (!isRunning) return;
+      if (vid) {
+        const frameTime =
+          typeof metadata?.mediaTime === 'number' && Number.isFinite(metadata.mediaTime)
+            ? metadata.mediaTime
+            : vid.currentTime || 0;
+        if (typeof trimEnd === 'number' && trimEnd > 0 && frameTime >= trimEnd - 0.03) {
+          vid.pause();
+          setIsPlaying(false);
+          const safeStart = typeof trimStart === 'number' && trimStart > 0 ? trimStart : 0;
+          trimOriginPendingRef.current = true;
+          setCurrentTime(safeStart);
+          safeSeekVideo(vid, safeStart, () => renderReviewFrame());
+          return;
+        }
+        if (Math.abs(frameTime - lastSyncedTime) >= syncInterval) {
+          lastSyncedTime = frameTime;
+          setCurrentTime(frameTime);
+        }
+      }
       renderReviewFrame();
       if (vid && typeof (vid as any).requestVideoFrameCallback === 'function') {
         rfcId = (vid as any).requestVideoFrameCallback(onFrame);
       } else {
-        animId = requestAnimationFrame(onFrame);
+        animId = requestAnimationFrame(() => onFrame());
       }
     };
 
     if (vid && typeof (vid as any).requestVideoFrameCallback === 'function') {
       rfcId = (vid as any).requestVideoFrameCallback(onFrame);
     } else {
-      animId = requestAnimationFrame(onFrame);
+      animId = requestAnimationFrame(() => onFrame());
     }
 
     return () => {
@@ -468,14 +690,15 @@ export const PhonePreview: React.FC<PhonePreviewProps> = ({
         try { (vid as any).cancelVideoFrameCallback(rfcId); } catch {}
       }
     };
-  }, [mode, isPlaying, renderReviewFrame]);
+  }, [mode, isPlaying, composedBlobUrl, renderReviewFrame, trimStart, trimEnd, aiCaptions?.segments?.length]);
 
-  // Redraw when video pauses or seeks or ratio/split changes
+  // Redraw when video pauses or seeks or ratio/split/aspectRatio changes
   useEffect(() => {
-    if (mode === 'review') {
-      renderReviewFrame();
-    }
-  }, [mode, ratio, effectiveSplit, zoomSlice, renderReviewFrame]);
+    if (mode !== 'review') return;
+    renderReviewFrame();
+    const rafId = requestAnimationFrame(() => renderReviewFrame());
+    return () => cancelAnimationFrame(rafId);
+  }, [mode, ratio, effectiveSplit, aspectRatio, zoomSlice, renderReviewFrame]);
 
   // Close zoom mode on Escape key
   useEffect(() => {
@@ -496,9 +719,15 @@ export const PhonePreview: React.FC<PhonePreviewProps> = ({
   const handleLoadedMetadata = () => {
     const video = getActiveVideo();
     if (video) {
-      if (isFinite(video.duration) && video.duration > 0) {
-        setDuration(video.duration);
-        onDurationLoaded?.(video.duration);
+      const resolvedDur =
+        isFinite(video.duration) && video.duration > 0
+          ? video.duration
+          : typeof initialDuration === 'number' && isFinite(initialDuration) && initialDuration > 0
+          ? initialDuration
+          : 0;
+      if (resolvedDur > 0) {
+        setDuration(resolvedDur);
+        onDurationLoaded?.(resolvedDur);
       }
       if (!composedBlobUrl) {
         renderReviewFrame();
@@ -508,16 +737,14 @@ export const PhonePreview: React.FC<PhonePreviewProps> = ({
 
   const handleTimeUpdate = () => {
     const video = getActiveVideo();
-    if (video) {
-      if (!video.paused || video.currentTime > 0) {
+    if (!video) return;
+    // During active playback, requestVideoFrameCallback (onFrame) handles time sync and trimEnd
+    // without redundant mid-playback React state updates.
+    if (video.paused) {
+      if (video.currentTime > 0) {
         setCurrentTime(video.currentTime || 0);
       }
-      if (!composedBlobUrl && typeof trimEnd === 'number' && trimEnd > 0 && video.currentTime >= trimEnd) {
-        video.pause();
-        handleVideoEnded();
-        return;
-      }
-      if (!composedBlobUrl && video.paused) {
+      if (!composedBlobUrl) {
         renderReviewFrame();
       }
     }
@@ -526,36 +753,73 @@ export const PhonePreview: React.FC<PhonePreviewProps> = ({
   const handleVideoEnded = () => {
     setIsPlaying(false);
     const video = getActiveVideo();
-    const trimFloor = typeof trimStart === 'number' && trimStart > 0 ? trimStart : 0;
+    const trimFloor = !composedBlobUrl && typeof trimStart === 'number' && trimStart > 0 ? trimStart : 0;
     const safeStart = video ? ((composedBlobUrl || isDirectElement) ? trimFloor : Math.max(trimFloor, Math.min(0.12, (video.duration || 1) * 0.05))) : trimFloor;
     setCurrentTime(safeStart);
     if (video) {
-      try {
-        video.currentTime = safeStart;
-      } catch {}
-    }
-    if (!composedBlobUrl) {
+      safeSeekVideo(video, safeStart, () => {
+        if (!composedBlobUrl) {
+          renderReviewFrame();
+        }
+      });
+    } else if (!composedBlobUrl) {
       renderReviewFrame();
     }
   };
 
-  // Seek preview to trimStart when user adjusts start handle while paused
+  // Automatically pause preview when user begins trimming
   useEffect(() => {
-    if (mode !== 'review' || composedBlobUrl || typeof trimStart !== 'number') return;
-    const vid = reviewVideoRef.current;
-    if (vid && vid.paused && isFinite(vid.duration) && vid.duration > 0) {
-      const clamped = Math.max(0, Math.min(trimStart, vid.duration - 0.1));
-      if (Math.abs(vid.currentTime - clamped) > 0.05) {
-        try {
-          vid.currentTime = clamped;
-          setCurrentTime(clamped);
-          renderReviewFrame();
-        } catch {}
-      }
+    if (!trimmingActive || mode !== 'review') return;
+    const vid = getActiveVideo();
+    if (vid && !vid.paused) {
+      vid.pause();
+      setIsPlaying(false);
     }
-  }, [trimStart, mode, composedBlobUrl, renderReviewFrame]);
+  }, [trimmingActive, mode, getActiveVideo]);
 
-  // Dedicated Play / Pause toggle
+  // Clamp playhead inside [trimStart, trimEnd] while paused and record trimStart as new playback origin
+  useEffect(() => {
+    if (mode !== 'review' || composedBlobUrl) return;
+    const vid = reviewVideoRef.current;
+    if (!vid) return;
+
+    const startChanged = prevTrimStartRef.current !== trimStart;
+    prevTrimStartRef.current = trimStart;
+    if (startChanged) {
+      trimOriginPendingRef.current = true;
+    }
+
+    // Never seek mid-playback when only renderReviewFrame/duration dependencies update
+    if (!vid.paused) return;
+
+    const minBound = typeof trimStart === 'number' && trimStart >= 0 ? trimStart : 0;
+    const rawDur = isFinite(vid.duration) && vid.duration > 0 ? vid.duration : effectiveDuration;
+    const maxBound =
+      typeof trimEnd === 'number' && trimEnd > minBound
+        ? trimEnd
+        : rawDur > 0
+        ? rawDur
+        : minBound;
+
+    const cur = vid.currentTime || 0;
+    let targetTime = cur;
+    if (startChanged) {
+      targetTime = minBound;
+    } else if (cur < minBound) {
+      targetTime = minBound;
+    } else if (maxBound > minBound && cur > maxBound) {
+      targetTime = maxBound;
+    }
+
+    if (vid.readyState >= HTMLMediaElement.HAVE_CURRENT_DATA && Math.abs(targetTime - cur) > 0.03) {
+      setCurrentTime(targetTime);
+      safeSeekVideo(vid, targetTime, () => renderReviewFrame());
+    } else if (startChanged) {
+      setCurrentTime(minBound);
+    }
+  }, [trimStart, trimEnd, effectiveDuration, mode, composedBlobUrl, safeSeekVideo]);
+
+  // Dedicated Play / Pause toggle (respects trimStart playback origin without async seek races)
   const togglePlayPause = async (e?: React.MouseEvent) => {
     if (e) {
       e.stopPropagation();
@@ -565,12 +829,24 @@ export const PhonePreview: React.FC<PhonePreviewProps> = ({
     if (!video) return;
 
     if (video.paused) {
-      const trimFloor = typeof trimStart === 'number' && trimStart > 0 ? trimStart : 0;
+      const trimFloor = !composedBlobUrl && typeof trimStart === 'number' && trimStart >= 0 ? trimStart : 0;
       const safeStart = (composedBlobUrl || isDirectElement) ? trimFloor : Math.max(trimFloor, 0.12);
-      const effectiveEnd = typeof trimEnd === 'number' && trimEnd > safeStart ? trimEnd : video.duration;
-      if (isFinite(effectiveEnd) && effectiveEnd > 0 && (video.currentTime >= effectiveEnd - 0.05 || video.currentTime < safeStart)) {
-        video.currentTime = safeStart;
+      const rawDur = isFinite(video.duration) && video.duration > 0 ? video.duration : effectiveDuration;
+      const effectiveEnd = typeof trimEnd === 'number' && trimEnd > safeStart ? trimEnd : rawDur;
+      const needsOriginSeek =
+        trimOriginPendingRef.current ||
+        video.currentTime < safeStart - 0.05 ||
+        (isFinite(effectiveEnd) && effectiveEnd > 0 && video.currentTime >= effectiveEnd - 0.05);
+
+      trimOriginPendingRef.current = false;
+
+      if (needsOriginSeek && video.readyState >= HTMLMediaElement.HAVE_CURRENT_DATA) {
+        setCurrentTime(safeStart);
+        await new Promise<void>((resolve) => {
+          safeSeekVideo(video, safeStart, () => resolve());
+        });
       }
+
       setIsPlaying(true);
       if (!composedBlobUrl) {
         renderReviewFrame();
@@ -686,11 +962,11 @@ export const PhonePreview: React.FC<PhonePreviewProps> = ({
       const sliceW = sliceEl?.clientWidth || 260;
       const sliceH = sliceEl?.clientHeight || 200;
 
-      const panDeltaX = -(deltaX / sliceW) / currentScale;
-      const panDeltaY = -(deltaY / sliceH) / currentScale;
+      const panDeltaX = -(deltaX / (sliceW * currentScale));
+      const panDeltaY = -(deltaY / (sliceH * currentScale));
 
-      const newPanX = Math.max(-0.6, Math.min(0.6, initialPanX + panDeltaX));
-      const newPanY = Math.max(-0.6, Math.min(0.6, initialPanY + panDeltaY));
+      const newPanX = Math.max(-0.85, Math.min(0.85, initialPanX + panDeltaX));
+      const newPanY = Math.max(-0.85, Math.min(0.85, initialPanY + panDeltaY));
 
       updater((prev) => (prev ? { ...prev, panOffset: { x: newPanX, y: newPanY } } : null));
     };
@@ -732,7 +1008,8 @@ export const PhonePreview: React.FC<PhonePreviewProps> = ({
         dist = (-deltaX - deltaY) / 2;
       }
 
-      const nextScale = Math.max(1.0, Math.min(2.5, Math.round((initialScale + dist * 0.01) * 100) / 100));
+      const minScale = getMinZoomScale(targetFrame);
+      const nextScale = Math.max(minScale, Math.min(3.0, Math.round((initialScale + dist * 0.01) * 100) / 100));
       updater((prev) => (prev ? { ...prev, scale: nextScale } : null));
     };
 
@@ -745,27 +1022,41 @@ export const PhonePreview: React.FC<PhonePreviewProps> = ({
     window.addEventListener('mouseup', handleMouseUp);
   };
 
-  // Zoom Mode Mouse Wheel Zoom
-  const handleZoomWheel = (e: React.WheelEvent) => {
-    e.preventDefault();
-    e.stopPropagation();
-    const targetFrame = zoomSlice === 'top' ? frame1 : frame2;
-    const updater = zoomSlice === 'top' ? onUpdateFrame1 : onUpdateFrame2;
-    if (!targetFrame || !updater) return;
+  // Non-passive wheel listener for Zoom Mode (prevents "Unable to preventDefault inside passive event listener invocation")
+  useEffect(() => {
+    const el = zoomOverlayRef.current;
+    if (!el || !zoomSlice) return;
 
-    const currentScale = targetFrame.scale || 1.0;
-    const step = e.deltaY < 0 ? 0.08 : -0.08;
-    const nextScale = Math.max(1.0, Math.min(2.5, Math.round((currentScale + step) * 100) / 100));
-    updater((prev) => (prev ? { ...prev, scale: nextScale } : null));
-  };
+    const handleNativeWheel = (e: WheelEvent) => {
+      e.preventDefault();
+      e.stopPropagation();
+      const targetFrame = zoomSlice === 'top' ? frame1 : frame2;
+      const updater = zoomSlice === 'top' ? onUpdateFrame1 : onUpdateFrame2;
+      if (!targetFrame || !updater) return;
+
+      const minScale = getMinZoomScale(targetFrame);
+      const currentScale = targetFrame.scale || 1.0;
+      const step = e.deltaY < 0 ? 0.1 : -0.1;
+      const nextScale = Math.max(minScale, Math.min(3.0, Math.round((currentScale + step) * 100) / 100));
+      updater((prev) => (prev ? { ...prev, scale: nextScale } : null));
+    };
+
+    el.addEventListener('wheel', handleNativeWheel, { passive: false });
+    return () => el.removeEventListener('wheel', handleNativeWheel);
+  }, [zoomSlice, frame1, frame2, onUpdateFrame1, onUpdateFrame2, getMinZoomScale]);
 
   return (
     <div className="clipnu-phone-preview-col">
-      {/* Smartphone frame in live mode, clean sharp 9:16 rectangle in review mode */}
-      <div className={`clipnu-phone-frame ${mode === 'review' ? 'review-mode-viewport' : ''}`}>
+      {/* Full-width dark workspace with dimmed original capture area visible during zoom/pan */}
+      <div className={mode === 'review' ? 'clipnu-preview-fullwidth-workspace' : 'clipnu-preview-live-workspace'}>
+      {mode === 'review' && !composedBlobUrl && zoomSlice !== null && (
+        <canvas ref={bgContextCanvasRef} className="clipnu-preview-context-canvas" aria-hidden="true" />
+      )}
+      {/* Smartphone frame in live mode, clean sharp rectangle in review mode */}
+      <div className={`clipnu-phone-frame ${mode === 'review' ? 'review-mode-viewport' : ''} ${aspectCssClass}`}>
         {/* Screen container */}
         <div
-          className={`clipnu-phone-screen ${mode === 'review' ? 'review-mode-viewport' : ''}`}
+          className={`clipnu-phone-screen ${mode === 'review' ? 'review-mode-viewport' : ''} ${aspectCssClass} ${isHorizontalLayout ? 'horizontal-split' : ''}`}
           ref={screenRef}
           onClick={() => {
             if (zoomSlice) setZoomSlice(null);
@@ -791,15 +1082,15 @@ export const PhonePreview: React.FC<PhonePreviewProps> = ({
               }}
               onLoadedMetadata={handleLoadedMetadata}
               onLoadedData={handleLoadedMetadata}
-              onCanPlay={handleLoadedMetadata}
-              onSeeked={handleLoadedMetadata}
               onTimeUpdate={handleTimeUpdate}
               onEnded={handleVideoEnded}
               onPlay={() => {
+                setPlaybackError(null);
                 setIsPlaying(true);
                 renderReviewFrame();
               }}
               onPlaying={() => {
+                setPlaybackError(null);
                 setIsPlaying(true);
                 renderReviewFrame();
               }}
@@ -809,9 +1100,32 @@ export const PhonePreview: React.FC<PhonePreviewProps> = ({
                 const err = e.currentTarget.error;
                 if (err && err.code !== 1) {
                   reportPlaybackDiagnostic('PhonePreview:reviewVideo:onError', e.currentTarget, err);
+                  setIsPlaying(false);
+                  setPlaybackError('Preview decoder error. Click Retry to reload clip.');
                 }
               }}
             />
+          )}
+
+          {playbackError && mode === 'review' && !composedBlobUrl && (
+            <div className="clipnu-preview-decode-error" role="alert">
+              <span>{playbackError}</span>
+              <button
+                type="button"
+                className="clipnu-ai-mini-btn"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  setPlaybackError(null);
+                  lastReviewUrlRef.current = null;
+                  const vid = reviewVideoRef.current;
+                  if (vid) {
+                    vid.load();
+                  }
+                }}
+              >
+                Retry
+              </button>
+            </div>
           )}
 
           {mode === 'review' && composedBlobUrl ? (
@@ -853,7 +1167,7 @@ export const PhonePreview: React.FC<PhonePreviewProps> = ({
               {!isSingleFrame2 && (
               <div
                 className={`clipnu-phone-slice frame-top ${!frame1 ? 'unselected' : 'has-selection'} ${mode === 'review' ? 'sharp-corners' : ''}`}
-                style={{ height: `${topPercent}%` }}
+                style={isHorizontalLayout ? { width: `${topPercent}%`, height: '100%' } : { height: `${topPercent}%` }}
                 onDoubleClick={() => handleSliceDoubleClick('top')}
                 title="Double-click to zoom & scale frame"
               >
@@ -864,13 +1178,16 @@ export const PhonePreview: React.FC<PhonePreviewProps> = ({
                     {/* Active Zoom & Scale Overlay for Top Frame */}
                     {zoomSlice === 'top' && (
                       <div
+                        ref={zoomOverlayRef}
                         className="clipnu-zoom-active-overlay"
                         onMouseDown={handleZoomPanMouseDown}
-                        onWheel={handleZoomWheel}
                         onClick={(e) => e.stopPropagation()}
                         title="Drag inside to center video • Drag corners to scale"
                       >
                         <div className="clipnu-zoom-crop-border" />
+                        <div className="clipnu-zoom-thirds-grid" aria-hidden="true">
+                          <span /><span /><span /><span />
+                        </div>
 
                         {/* 4 Corner Handles */}
                         <div
@@ -894,42 +1211,38 @@ export const PhonePreview: React.FC<PhonePreviewProps> = ({
                           title="Drag corner to scale"
                         />
 
-                        {/* Zoom Scale Readout + Reset + Apply */}
-                        <div className="clipnu-zoom-toolbar" onMouseDown={(e) => e.stopPropagation()}>
-                          <span className="clipnu-zoom-scale-pill">
-                            {(frame1.scale || 1.0).toFixed(1)}×
-                          </span>
-                          {((frame1.scale && frame1.scale > 1.01) || (frame1.panOffset && (frame1.panOffset.x !== 0 || frame1.panOffset.y !== 0))) && (
-                            <button
-                              type="button"
-                              className="clipnu-zoom-reset-btn"
-                              onClick={(e) => {
-                                e.stopPropagation();
-                                onUpdateFrame1?.((prev) => (prev ? { ...prev, scale: 1.0, panOffset: { x: 0, y: 0 } } : null));
-                              }}
-                              title="Reset zoom and pan"
-                              aria-label="Reset zoom and pan"
-                            >
-                              ↺ Reset
-                            </button>
-                          )}
+                        {/* Reset Icon + Blue Check Circle Button (Top-Right inside workspace) */}
+                        <div className="clipnu-zoom-top-actions" onMouseDown={(e) => e.stopPropagation()}>
+                          <button
+                            type="button"
+                            className="clipnu-zoom-reset-icon-btn"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              onUpdateFrame1?.((prev) => (prev ? { ...prev, scale: 1.0, panOffset: { x: 0, y: 0 } } : null));
+                            }}
+                            title="Reset zoom and pan"
+                            aria-label="Reset zoom and pan"
+                          >
+                            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round">
+                              <path d="M3 12a9 9 0 1 0 3-6.7L3 8" />
+                              <path d="M3 3v5h5" />
+                            </svg>
+                          </button>
+                          <button
+                            type="button"
+                            className="clipnu-zoom-check-circle-btn"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              setZoomSlice(null);
+                            }}
+                            title="Apply Zoom"
+                            aria-label="Apply Zoom"
+                          >
+                            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="#ffffff" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round">
+                              <polyline points="20 6 9 17 4 12" />
+                            </svg>
+                          </button>
                         </div>
-
-                        {/* Small Blue Check Circle Button (Top-Right) */}
-                        <button
-                          type="button"
-                          className="clipnu-zoom-check-circle-btn"
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            setZoomSlice(null);
-                          }}
-                          title="Apply Zoom"
-                          aria-label="Apply Zoom"
-                        >
-                          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="#ffffff" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round">
-                            <polyline points="20 6 9 17 4 12" />
-                          </svg>
-                        </button>
                       </div>
                     )}
                   </>
@@ -948,7 +1261,29 @@ export const PhonePreview: React.FC<PhonePreviewProps> = ({
                   className="clipnu-preview-divider-bar"
                   style={{ top: `${topPercent}%` }}
                   onMouseDown={handleDividerMouseDown}
-                  title="Drag up or down to adjust split ratio"
+                  role="slider"
+                  tabIndex={0}
+                  aria-label="Split screen divider"
+                  aria-valuemin={20}
+                  aria-valuemax={80}
+                  aria-valuenow={effectiveSplit}
+                  onKeyDown={(e) => {
+                    if (!onSplitPercentChange) return;
+                    if (e.key === 'ArrowUp' || e.key === 'ArrowLeft') {
+                      e.preventDefault();
+                      onSplitPercentChange(Math.max(20, effectiveSplit - 2));
+                    } else if (e.key === 'ArrowDown' || e.key === 'ArrowRight') {
+                      e.preventDefault();
+                      onSplitPercentChange(Math.min(80, effectiveSplit + 2));
+                    } else if (e.key === 'Home') {
+                      e.preventDefault();
+                      onSplitPercentChange(20);
+                    } else if (e.key === 'End') {
+                      e.preventDefault();
+                      onSplitPercentChange(80);
+                    }
+                  }}
+                  title="Drag up or down (or use Arrow keys) to adjust split ratio"
                 >
                   <div className="clipnu-divider-line" />
                   <div className="clipnu-divider-grab-handle" />
@@ -959,7 +1294,7 @@ export const PhonePreview: React.FC<PhonePreviewProps> = ({
               {!isSingleFrame1 && (
               <div
                 className={`clipnu-phone-slice frame-bottom ${!frame2 ? 'unselected' : 'has-selection'} ${mode === 'review' ? 'sharp-corners' : ''}`}
-                style={{ height: `${bottomPercent}%` }}
+                style={isHorizontalLayout ? { width: `${bottomPercent}%`, height: '100%' } : { height: `${bottomPercent}%` }}
                 onDoubleClick={() => handleSliceDoubleClick('bottom')}
                 title="Double-click to zoom & scale frame"
               >
@@ -970,13 +1305,16 @@ export const PhonePreview: React.FC<PhonePreviewProps> = ({
                     {/* Active Zoom & Scale Overlay for Bottom Frame */}
                     {zoomSlice === 'bottom' && (
                       <div
+                        ref={zoomOverlayRef}
                         className="clipnu-zoom-active-overlay"
                         onMouseDown={handleZoomPanMouseDown}
-                        onWheel={handleZoomWheel}
                         onClick={(e) => e.stopPropagation()}
                         title="Drag inside to center video • Drag corners to scale"
                       >
                         <div className="clipnu-zoom-crop-border" />
+                        <div className="clipnu-zoom-thirds-grid" aria-hidden="true">
+                          <span /><span /><span /><span />
+                        </div>
 
                         {/* 4 Corner Handles */}
                         <div
@@ -1000,42 +1338,38 @@ export const PhonePreview: React.FC<PhonePreviewProps> = ({
                           title="Drag corner to scale"
                         />
 
-                        {/* Zoom Scale Readout + Reset + Apply */}
-                        <div className="clipnu-zoom-toolbar" onMouseDown={(e) => e.stopPropagation()}>
-                          <span className="clipnu-zoom-scale-pill">
-                            {(frame2.scale || 1.0).toFixed(1)}×
-                          </span>
-                          {((frame2.scale && frame2.scale > 1.01) || (frame2.panOffset && (frame2.panOffset.x !== 0 || frame2.panOffset.y !== 0))) && (
-                            <button
-                              type="button"
-                              className="clipnu-zoom-reset-btn"
-                              onClick={(e) => {
-                                e.stopPropagation();
-                                onUpdateFrame2?.((prev) => (prev ? { ...prev, scale: 1.0, panOffset: { x: 0, y: 0 } } : null));
-                              }}
-                              title="Reset zoom and pan"
-                              aria-label="Reset zoom and pan"
-                            >
-                              ↺ Reset
-                            </button>
-                          )}
+                        {/* Reset Icon + Blue Check Circle Button (Top-Right inside workspace) */}
+                        <div className="clipnu-zoom-top-actions" onMouseDown={(e) => e.stopPropagation()}>
+                          <button
+                            type="button"
+                            className="clipnu-zoom-reset-icon-btn"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              onUpdateFrame2?.((prev) => (prev ? { ...prev, scale: 1.0, panOffset: { x: 0, y: 0 } } : null));
+                            }}
+                            title="Reset zoom and pan"
+                            aria-label="Reset zoom and pan"
+                          >
+                            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round">
+                              <path d="M3 12a9 9 0 1 0 3-6.7L3 8" />
+                              <path d="M3 3v5h5" />
+                            </svg>
+                          </button>
+                          <button
+                            type="button"
+                            className="clipnu-zoom-check-circle-btn"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              setZoomSlice(null);
+                            }}
+                            title="Apply Zoom"
+                            aria-label="Apply Zoom"
+                          >
+                            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="#ffffff" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round">
+                              <polyline points="20 6 9 17 4 12" />
+                            </svg>
+                          </button>
                         </div>
-
-                        {/* Small Blue Check Circle Button (Top-Right) */}
-                        <button
-                          type="button"
-                          className="clipnu-zoom-check-circle-btn"
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            setZoomSlice(null);
-                          }}
-                          title="Apply Zoom"
-                          aria-label="Apply Zoom"
-                        >
-                          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="#ffffff" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round">
-                            <polyline points="20 6 9 17 4 12" />
-                          </svg>
-                        </button>
                       </div>
                     )}
                   </>
@@ -1059,7 +1393,24 @@ export const PhonePreview: React.FC<PhonePreviewProps> = ({
                   }}
                   onMouseDown={handleCaptionMouseDown}
                   onClick={(e) => e.stopPropagation()}
-                  title="Click and drag vertically to adjust position"
+                  role="slider"
+                  tabIndex={0}
+                  aria-label="Caption vertical position"
+                  aria-valuemin={10}
+                  aria-valuemax={90}
+                  aria-valuenow={captionY}
+                  onKeyDown={(e) => {
+                    if (e.key === 'ArrowUp' || e.key === 'ArrowLeft') {
+                      e.preventDefault();
+                      e.stopPropagation();
+                      onCaptionYChange(Math.max(10, captionY - 2));
+                    } else if (e.key === 'ArrowDown' || e.key === 'ArrowRight') {
+                      e.preventDefault();
+                      e.stopPropagation();
+                      onCaptionYChange(Math.min(90, captionY + 2));
+                    }
+                  }}
+                  title="Click and drag vertically (or use Arrow keys) to adjust position"
                 >
                   <svg
                     className="clipnu-caption-bubble-svg"
@@ -1088,6 +1439,46 @@ export const PhonePreview: React.FC<PhonePreviewProps> = ({
                 </div>
               )}
             </>
+          )}
+
+          {/* AI Auto-Captions Preview Overlay (Bottom Safe Zone) */}
+          {activeAiMatch && (
+            <div
+              className={`clipnu-ai-caption-preview aspect-${aspectRatio.replace(':', '-')}`}
+              aria-live="off"
+            >
+              <div
+                className="clipnu-ai-caption-pill"
+                style={{ fontSize: `${activeAiFontSize}px` }}
+              >
+                {activeAiMatch.segment.words.map((w, idx) => (
+                  <span
+                    key={`${activeAiMatch.segmentIndex}-${idx}`}
+                    className={`clipnu-ai-caption-word ${
+                      idx === activeAiMatch.activeWordIndex ? 'active' : ''
+                    }`}
+                  >
+                    {w.word}
+                    {idx < activeAiMatch.segment.words.length - 1 ? ' ' : ''}
+                  </span>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {/* Creator Branding Preview Badge */}
+          {branding?.enabled && formatBrandingHandle(branding.handle) && (
+            <div
+              className="clipnu-phone-branding-badge"
+              style={{
+                ...getBrandingPreviewPositionStyle(branding.position),
+                opacity: branding.opacity,
+                fontSize: `${brandingFontSize}px`,
+              }}
+              title="Creator handle preview"
+            >
+              {formatBrandingHandle(branding.handle)}
+            </div>
           )}
 
           {/* BOTTOM CONTROL BAR: Dedicated Play/Pause Button on Left, Timecode on Right */}
@@ -1134,9 +1525,12 @@ export const PhonePreview: React.FC<PhonePreviewProps> = ({
         </div>
       </div>
 
-      <div className="clipnu-live-preview-label">
-        {mode === 'live' && <span className="clipnu-live-indicator-dot" />}
-        <span>{mode === 'live' ? 'Live Preview' : 'Clip Preview (9:16)'}</span>
+      {mode === 'live' && (
+        <div className="clipnu-live-preview-label">
+          <span className="clipnu-live-indicator-dot" />
+          <span>Live Preview</span>
+        </div>
+      )}
       </div>
     </div>
   );

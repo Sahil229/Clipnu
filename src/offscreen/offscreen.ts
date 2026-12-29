@@ -452,14 +452,7 @@ async function stopCaptureAndRecording(): Promise<CaptureDiagnostics> {
   recordedChunks = [];
   recordingStartTime = 0;
 
-  let arrayBuffer: ArrayBuffer | undefined;
   let dataUrl: string | undefined;
-  try {
-    arrayBuffer = await finalBlob.arrayBuffer();
-  } catch (bufErr) {
-    console.warn('Clipnu Offscreen: Error extracting arrayBuffer:', bufErr);
-  }
-
   if (finalBlob.size > 0) {
     try {
       dataUrl = await blobToDataUrl(finalBlob);
@@ -479,7 +472,6 @@ async function stopCaptureAndRecording(): Promise<CaptureDiagnostics> {
     blobSize: finalBlob.size,
     blobDuration: durationSeconds,
     playbackVerified,
-    arrayBuffer,
     dataUrl,
   };
 }
@@ -1029,14 +1021,7 @@ async function renderVerticalComposition(
 
   notifyRenderProgress(100);
 
-  let arrayBuffer: ArrayBuffer | undefined;
   let dataUrl: string | undefined;
-  try {
-    arrayBuffer = await composedBlob.arrayBuffer();
-  } catch (err) {
-    console.warn('Clipnu Offscreen: Error converting composed blob to arrayBuffer:', err);
-  }
-
   if (composedBlob.size > 0) {
     try {
       dataUrl = await blobToDataUrl(composedBlob);
@@ -1054,7 +1039,6 @@ async function renderVerticalComposition(
     blobSize: composedBlob.size,
     mimeType: composedBlob.type,
     playbackVerified,
-    arrayBuffer,
     dataUrl,
     thumbnailDataUrl,
   };
@@ -1062,7 +1046,11 @@ async function renderVerticalComposition(
 
 // Listen for messages from background service worker
 chrome.runtime.onMessage.addListener(
-  (message: ExtensionMessage<any>, _sender, sendResponse) => {
+  (message: ExtensionMessage<any>, sender, sendResponse) => {
+    if (sender.id !== chrome.runtime.id || !message || typeof message.type !== 'string') {
+      return false;
+    }
+
     if (message.type === 'OFFSCREEN_PREPARE_CAPTURE') {
       const streamId = message.payload?.streamId;
       if (!streamId) {
@@ -1149,6 +1137,6 @@ chrome.runtime.onMessage.addListener(
       return true;
     }
 
-    return true;
+    return false;
   }
 );

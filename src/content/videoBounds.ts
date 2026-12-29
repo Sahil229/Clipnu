@@ -1,11 +1,41 @@
 import { VideoContentBounds } from '../shared/types';
 
+function isVisibleVideo(el: Element | null): el is HTMLVideoElement {
+  if (!el || el.tagName !== 'VIDEO') return false;
+  const v = el as HTMLVideoElement;
+  const rect = v.getBoundingClientRect();
+  return rect.width >= 120 && rect.height >= 80;
+}
+
 export function getActiveVideoElement(): HTMLVideoElement | null {
-  return (
-    document.querySelector('#movie_player video.html5-main-video') ||
-    document.querySelector('video.html5-main-video') ||
-    document.querySelector('video')
-  ) as HTMLVideoElement | null;
+  const prioritySelectors = [
+    '#movie_player video.html5-main-video',
+    'video.html5-main-video',
+    '.video-player__container video',
+    '[data-a-target="video-player"] video',
+    'video#video-player',
+    'video.vjs-tech',
+    '.vjs-tech video',
+  ];
+
+  for (const selector of prioritySelectors) {
+    const el = document.querySelector(selector);
+    if (isVisibleVideo(el)) return el;
+  }
+
+  // Fallback: pick largest visible <video> element in the viewport (avoids tiny muted previews)
+  const videos = Array.from(document.querySelectorAll('video'));
+  let best: HTMLVideoElement | null = null;
+  let bestArea = 0;
+  for (const v of videos) {
+    const rect = v.getBoundingClientRect();
+    const area = rect.width * rect.height;
+    if (rect.width >= 120 && rect.height >= 80 && area > bestArea) {
+      bestArea = area;
+      best = v;
+    }
+  }
+  return best || (document.querySelector('video') as HTMLVideoElement | null);
 }
 
 export function getVideoContentBounds(): VideoContentBounds | null {

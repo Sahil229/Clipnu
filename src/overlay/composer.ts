@@ -311,6 +311,74 @@ function createCaptionCanvas(
 }
 
 /**
+ * Auto-detect source video frame rate (snaps cleanly to 60 FPS for high-fps sources or 30 FPS otherwise).
+ * Uses hintFps if available, or measures the first few decoded frames via requestVideoFrameCallback.
+ */
+async function detectTargetFrameRate(sourceVideo: HTMLVideoElement, hintFps?: number): Promise<number> {
+  if (typeof hintFps === 'number' && Number.isFinite(hintFps) && hintFps >= 20) {
+    return hintFps >= 45 ? 60 : 30;
+  }
+
+  if (typeof (sourceVideo as any).requestVideoFrameCallback !== 'function') {
+    return 30;
+  }
+
+  const prevMuted = sourceVideo.muted;
+  sourceVideo.muted = true;
+
+  try {
+    const deltas: number[] = [];
+    let lastMediaTime: number | null = null;
+
+    await new Promise<void>((resolve) => {
+      let done = false;
+      const finish = () => {
+        if (done) return;
+        done = true;
+        resolve();
+      };
+      const timeout = setTimeout(finish, 350);
+
+      const onFrame = (_now: DOMHighResTimeStamp, metadata: any) => {
+        if (done) return;
+        const mt = typeof metadata?.mediaTime === 'number' ? metadata.mediaTime : sourceVideo.currentTime;
+        if (lastMediaTime !== null && mt > lastMediaTime + 0.001) {
+          deltas.push(mt - lastMediaTime);
+        }
+        lastMediaTime = mt;
+        if (deltas.length >= 4) {
+          clearTimeout(timeout);
+          finish();
+          return;
+        }
+        (sourceVideo as any).requestVideoFrameCallback(onFrame);
+      };
+
+      (sourceVideo as any).requestVideoFrameCallback(onFrame);
+      sourceVideo.play().catch(finish);
+    });
+
+    sourceVideo.pause();
+    sourceVideo.currentTime = 0;
+
+    if (deltas.length > 0) {
+      deltas.sort((a, b) => a - b);
+      const medianDelta = deltas[Math.floor(deltas.length / 2)];
+      const estimatedFps = 1 / medianDelta;
+      if (Number.isFinite(estimatedFps) && estimatedFps >= 45) {
+        return 60;
+      }
+    }
+  } catch {
+    // Fallback to 30 FPS
+  } finally {
+    sourceVideo.muted = prevMuted;
+  }
+
+  return 30;
+}
+
+/**
  * Ultra-Optimized Active Tab Vertical Video Composer
  * Engineered for maximum performance on low-end laptops and integrated GPUs:
  * - Single high-efficiency 1080×1920 encoder @ 3.5 Mbps (0 dropped frames, 50% less CPU load)
@@ -373,21 +441,35 @@ export async function renderVerticalCompositionInContent(
       : rawDuration;
   const sourceDuration = Math.max(0.2, clipEnd - clipStart);
 
-  // 2. AudioContext routing: routes to output stream silently (zero sound to speakers during render)
+  // 2. Decode source audio offline for sample-accurate 0-based A/V sync (falls back to live MediaStreamTrackProcessor if needed)
   let renderAudioContext: AudioContext | null = null;
   let audioTrack: MediaStreamTrack | null = null;
+  let decodedAudioBuffer: AudioBuffer | null = null;
+
   try {
     renderAudioContext = new AudioContext();
     if (renderAudioContext.state === 'suspended') {
       await renderAudioContext.resume();
     }
-    const mediaElementSource = renderAudioContext.createMediaElementSource(sourceVideo);
-    const audioDest = renderAudioContext.createMediaStreamDestination();
-    mediaElementSource.connect(audioDest);
-    audioTrack = audioDest.stream.getAudioTracks()[0] || null;
+    try {
+      const rawArrayBuffer = await sourceBlob.arrayBuffer();
+      decodedAudioBuffer = await renderAudioContext.decodeAudioData(rawArrayBuffer);
+    } catch (decodeErr) {
+      console.warn('Clipnu Composer: Offline decodeAudioData unavailable, using live audio routing:', decodeErr);
+      decodedAudioBuffer = null;
+    }
+
+    if (!decodedAudioBuffer) {
+      const mediaElementSource = renderAudioContext.createMediaElementSource(sourceVideo);
+      const audioDest = renderAudioContext.createMediaStreamDestination();
+      mediaElementSource.connect(audioDest);
+      audioTrack = audioDest.stream.getAudioTracks()[0] || null;
+    }
   } catch (audioErr) {
     console.warn('Clipnu Composer: AudioContext routing error:', audioErr);
   }
+
+  const hasAudio = Boolean(decodedAudioBuffer && decodedAudioBuffer.length > 0) || Boolean(audioTrack);
 
   // 3. High-Resolution 1080×1920 Master Canvas (Hardware Accelerated)
   const masterCanvas = document.createElement('canvas');
@@ -408,8 +490,14 @@ export async function renderVerticalCompositionInContent(
   let useWebCodecs = false;
   let backpressure: AtomicBackpressureController | null = null;
 
-  const sampleRate = renderAudioContext ? renderAudioContext.sampleRate : 48000;
-  const timestampMapper = new TimestampMapper({ targetFps: 30, expectedSampleRate: sampleRate });
+  const TARGET_FPS = await detectTargetFrameRate(sourceVideo, options.frameRate);
+
+  const sampleRate = decodedAudioBuffer
+    ? decodedAudioBuffer.sampleRate
+    : renderAudioContext
+    ? renderAudioContext.sampleRate
+    : 48000;
+  const timestampMapper = new TimestampMapper({ targetFps: TARGET_FPS, expectedSampleRate: sampleRate });
 
   if (typeof VideoEncoder !== 'undefined') {
     try {
@@ -419,9 +507,9 @@ export async function renderVerticalCompositionInContent(
           codec: 'avc',
           width: 1080,
           height: 1920,
-          frameRate: 30,
+          frameRate: TARGET_FPS,
         },
-        audio: audioTrack ? {
+        audio: hasAudio ? {
           codec: 'aac',
           sampleRate: sampleRate,
           numberOfChannels: 2,
@@ -435,19 +523,24 @@ export async function renderVerticalCompositionInContent(
         error: (e) => console.error('Clipnu: VideoEncoder error:', e),
       });
 
-      videoEncoder.configure({
-        codec: 'avc1.4d002a', // H.264 Main/High Profile Level 4.2 (Universal across iOS, Android, WhatsApp, Social Media)
+      const encoderConfig: VideoEncoderConfig = {
+        codec: 'avc1.4d002a', // H.264 Main Profile Level 4.2 (Universal across browsers & mobile)
         width: 1080,
         height: 1920,
-        bitrate: 12_000_000, // 12 Mbps pristine broadcast-quality export for YouTube Shorts / TikTok / Reels
-        framerate: 30,
+        bitrate: TARGET_FPS >= 50 ? 10_000_000 : 8_000_000, // Scale bitrate cleanly for 60fps vs 30fps
+        framerate: TARGET_FPS,
         latencyMode: 'realtime',
         avc: { format: 'avc' },
-      });
+      };
+      try {
+        videoEncoder.configure(encoderConfig);
+      } catch {
+        videoEncoder.configure({ ...encoderConfig, latencyMode: 'quality' });
+      }
 
       backpressure = new AtomicBackpressureController(videoEncoder, { highWatermark: 6, lowWatermark: 2 });
 
-      if (audioTrack) {
+      if (hasAudio) {
         try {
           audioEncoder = new AudioEncoder({
             output: (chunk, meta) => muxer!.addAudioChunk(chunk, meta),
@@ -472,7 +565,50 @@ export async function renderVerticalCompositionInContent(
     }
   }
 
+  // Mute sourceVideo when using offline decoded audio so browser decoding runs without autoplay/audio interference
+  if (useWebCodecs && decodedAudioBuffer) {
+    sourceVideo.muted = true;
+  }
+
+  const encodeDecodedAudio = () => {
+    if (!decodedAudioBuffer || !audioEncoder || audioEncoder.state !== 'configured') return;
+    const totalSamples = decodedAudioBuffer.length;
+    const startSample = Math.max(0, Math.min(totalSamples, Math.floor(clipStart * sampleRate)));
+    const endSample = Math.max(startSample, Math.min(totalSamples, Math.ceil(clipEnd * sampleRate)));
+    if (endSample <= startSample) return;
+
+    const leftChannel = decodedAudioBuffer.getChannelData(0);
+    const rightChannel = decodedAudioBuffer.numberOfChannels > 1 ? decodedAudioBuffer.getChannelData(1) : leftChannel;
+    const CHUNK_FRAMES = 4096;
+    let sampleOffset = 0;
+
+    for (let pos = startSample; pos < endSample; pos += CHUNK_FRAMES) {
+      const chunkFrames = Math.min(CHUNK_FRAMES, endSample - pos);
+      const planarBuffer = new Float32Array(chunkFrames * 2);
+      planarBuffer.set(leftChannel.subarray(pos, pos + chunkFrames), 0);
+      planarBuffer.set(rightChannel.subarray(pos, pos + chunkFrames), chunkFrames);
+
+      const { ptsUs } = timestampMapper.calculateAudioChunkPts(sampleOffset, chunkFrames, sampleRate);
+      const audioData = new AudioData({
+        format: 'f32-planar',
+        sampleRate,
+        numberOfFrames: chunkFrames,
+        numberOfChannels: 2,
+        timestamp: ptsUs,
+        data: planarBuffer,
+      });
+      audioEncoder.encode(audioData);
+      audioData.close();
+      sampleOffset += chunkFrames;
+    }
+  };
+
+  let liveAudioSampleOffset = 0;
   const startAudioProcessing = () => {
+    if (decodedAudioBuffer) {
+      encodeDecodedAudio();
+      return;
+    }
     if (!audioTrack || !audioEncoder || isAudioProcessing) return;
     const TrackProcessor = (window as any).MediaStreamTrackProcessor;
     if (typeof TrackProcessor !== 'undefined') {
@@ -486,7 +622,33 @@ export async function renderVerticalCompositionInContent(
               const { done, value } = await audioProcessorReader!.read();
               if (done || !value) break;
               if (audioEncoder && audioEncoder.state === 'configured') {
-                audioEncoder.encode(value);
+                // Re-stamp live AudioData onto a deterministic 0-based timeline to prevent A/V drift
+                const frames = value.numberOfFrames;
+                const sr = value.sampleRate || sampleRate;
+                const channels = Math.min(2, value.numberOfChannels || 1);
+                const { ptsUs } = timestampMapper.calculateAudioChunkPts(liveAudioSampleOffset, frames, sr);
+                const planar = new Float32Array(frames * 2);
+                const ch0 = new Float32Array(frames);
+                value.copyTo(ch0, { planeIndex: 0, format: 'f32-planar' });
+                planar.set(ch0, 0);
+                if (channels > 1) {
+                  const ch1 = new Float32Array(frames);
+                  value.copyTo(ch1, { planeIndex: 1, format: 'f32-planar' });
+                  planar.set(ch1, frames);
+                } else {
+                  planar.set(ch0, frames);
+                }
+                const normalizedAudio = new AudioData({
+                  format: 'f32-planar',
+                  sampleRate: sr,
+                  numberOfFrames: frames,
+                  numberOfChannels: 2,
+                  timestamp: ptsUs,
+                  data: planar,
+                });
+                audioEncoder.encode(normalizedAudio);
+                normalizedAudio.close();
+                liveAudioSampleOffset += frames;
               }
               value.close();
             }
@@ -505,7 +667,7 @@ export async function renderVerticalCompositionInContent(
   const mimeType = getSupportedMimeType();
 
   if (!useWebCodecs) {
-    canvasStream = masterCanvas.captureStream(30);
+    canvasStream = masterCanvas.captureStream(TARGET_FPS);
     const videoTrack = canvasStream.getVideoTracks()[0];
     const outputTracks: MediaStreamTrack[] = [videoTrack];
     if (audioTrack) outputTracks.push(audioTrack);
@@ -564,9 +726,7 @@ export async function renderVerticalCompositionInContent(
     1920
   );
 
-  // 7. Ultra-fast GPU canvas drawing & locked 30 FPS encoder cadence
-  const TARGET_FPS = 30;
-  const FRAME_DURATION_US = Math.round(1_000_000 / TARGET_FPS); // Exactly 33333 microseconds per frame
+  // 7. Ultra-fast GPU canvas drawing & auto-detected FPS encoder cadence
   let encodedFrameCount = 0;
 
   const drawToCanvas = () => {
@@ -574,9 +734,6 @@ export async function renderVerticalCompositionInContent(
       masterCtx.fillStyle = '#000000';
       masterCtx.fillRect(0, 0, 1080, 1920);
     }
-
-    // Apply subtle GPU-accelerated contrast and color vibrance to give mobile OLED punch
-    masterCtx.filter = 'contrast(1.04) saturate(1.06)';
 
     if (crop1) {
       masterCtx.drawImage(
@@ -605,9 +762,6 @@ export async function renderVerticalCompositionInContent(
       );
     }
 
-    // Reset filter for pristine crisp text & caption rendering
-    masterCtx.filter = 'none';
-
     if (captionCanvas) {
       masterCtx.drawImage(captionCanvas, 0, 0);
     }
@@ -623,9 +777,9 @@ export async function renderVerticalCompositionInContent(
         timestamp: ptsUs,
         duration: durationUs,
       });
-      videoEncoder.encode(videoFrame, { keyFrame: slot % 60 === 0 });
-      videoFrame.close();
+      videoEncoder.encode(videoFrame, { keyFrame: slot % TARGET_FPS === 0 });
       encodedFrameCount++;
+      videoFrame.close();
     } catch (vfErr) {
       console.warn('Clipnu Composer: VideoFrame encode warning:', vfErr);
     }
@@ -691,15 +845,14 @@ export async function renderVerticalCompositionInContent(
     });
   }
 
-  // Start audio processing BEFORE video playback begins so the audio track processor is actively listening from sample 0
-  startAudioProcessing();
-
-  // Spin up sourceVideo playback and wait for the hardware decoder to emit the first real playing frame
+  // Spin up sourceVideo playback and wait for the hardware decoder to emit the first real playing frame,
+  // then start audio processing in lockstep to eliminate startup A/V sync offset
   await new Promise<void>((resolve) => {
     let hasStarted = false;
     const triggerStart = () => {
       if (hasStarted) return;
       hasStarted = true;
+      startAudioProcessing();
       resolve();
     };
 
@@ -712,8 +865,16 @@ export async function renderVerticalCompositionInContent(
       vidEl.addEventListener('playing', triggerStart, { once: true });
     }
 
-    vidEl.play().catch((playErr) => {
-      console.warn('Clipnu Composer: sourceVideo.play() warning:', playErr);
+    vidEl.play().catch((playErr: any) => {
+      if (playErr?.name === 'NotAllowedError' && !vidEl.muted) {
+        vidEl.muted = true;
+        vidEl.play().catch((mutedErr: any) => {
+          console.warn('Clipnu Composer: sourceVideo muted play() warning:', mutedErr?.name, mutedErr?.message || mutedErr);
+          triggerStart();
+        });
+        return;
+      }
+      console.warn('Clipnu Composer: sourceVideo.play() warning:', playErr?.name, playErr?.message || playErr);
       triggerStart();
     });
 
@@ -747,6 +908,12 @@ export async function renderVerticalCompositionInContent(
       if (!thumbnailCaptured) {
         drawToCanvas();
         captureThumbnailSnapshot();
+      }
+
+      // Ensure at least one video frame is encoded before finalizing so mp4-muxer decoderConfig is never null
+      if (useWebCodecs && encodedFrameCount === 0 && videoEncoder && videoEncoder.state === 'configured') {
+        drawToCanvas();
+        emitVideoSlot(0);
       }
 
       // Flush buffered frames in VideoEncoder before draining backpressure so H.264 lookahead doesn't stall 5s
@@ -823,68 +990,99 @@ export async function renderVerticalCompositionInContent(
   // 10. Assemble universal FastStart MP4 Blob
   let masterBlob: Blob;
 
-  if (useWebCodecs && muxer && videoEncoder) {
+  try {
+    if (useWebCodecs && muxer && videoEncoder) {
+      isAudioProcessing = false;
+      if (audioProcessorReader) {
+        try { await audioProcessorReader.cancel(); } catch {}
+      }
+
+      if (videoEncoder.state === 'configured') {
+        try {
+          await videoEncoder.flush();
+        } catch (e) {
+          console.warn('Clipnu: videoEncoder flush warning:', e);
+        }
+      }
+
+      if (audioEncoder && audioEncoder.state === 'configured') {
+        try {
+          await audioEncoder.flush();
+        } catch (e) {
+          console.warn('Clipnu: audioEncoder flush warning:', e);
+        }
+      }
+
+      muxer.finalize();
+      masterBlob = new Blob([muxer.target.buffer], { type: 'video/mp4' });
+    } else if (masterRecorder) {
+      await new Promise<void>((res) => {
+        masterRecorder!.onstop = () => res();
+        try {
+          if ('requestData' in masterRecorder! && masterRecorder!.state === 'recording') {
+            (masterRecorder as any).requestData();
+          }
+          masterRecorder!.stop();
+        } catch {
+          res();
+        }
+      });
+
+      masterBlob = new Blob(chunks, { type: masterRecorder.mimeType || mimeType });
+      if (sourceDuration > 0) {
+        if (masterBlob.type?.includes('mp4') || isMp4Blob(masterBlob)) {
+          masterBlob = await fixMp4Duration(masterBlob, sourceDuration);
+        } else {
+          masterBlob = await fixWebmDuration(masterBlob, sourceDuration);
+        }
+      }
+    } else {
+      throw new Error('Recording failed: no encoder available');
+    }
+  } finally {
+    // 11. Clean up resources (including WebCodecs encoders in both success and failure paths)
     isAudioProcessing = false;
     if (audioProcessorReader) {
       try { await audioProcessorReader.cancel(); } catch {}
+      audioProcessorReader = null;
     }
 
-    try {
-      await videoEncoder.flush();
-    } catch (e) {
-      console.warn('Clipnu: videoEncoder flush warning:', e);
-    }
-
-    if (audioEncoder && audioEncoder.state === 'configured') {
+    if (videoEncoder && videoEncoder.state !== 'closed') {
       try {
-        await audioEncoder.flush();
-      } catch (e) {
-        console.warn('Clipnu: audioEncoder flush warning:', e);
-      }
+        videoEncoder.close();
+      } catch {}
     }
+    videoEncoder = null;
 
-    muxer.finalize();
-    masterBlob = new Blob([muxer.target.buffer], { type: 'video/mp4' });
-  } else if (masterRecorder) {
-    await new Promise<void>((res) => {
-      masterRecorder!.onstop = () => res();
+    if (audioEncoder && audioEncoder.state !== 'closed') {
       try {
-        if ('requestData' in masterRecorder! && masterRecorder!.state === 'recording') {
-          (masterRecorder as any).requestData();
-        }
-        masterRecorder!.stop();
-      } catch {
-        res();
-      }
-    });
-
-    masterBlob = new Blob(chunks, { type: masterRecorder.mimeType || mimeType });
-    if (sourceDuration > 0) {
-      if (masterBlob.type?.includes('mp4') || isMp4Blob(masterBlob)) {
-        masterBlob = await fixMp4Duration(masterBlob, sourceDuration);
-      } else {
-        masterBlob = await fixWebmDuration(masterBlob, sourceDuration);
-      }
+        audioEncoder.close();
+      } catch {}
     }
-  } else {
-    throw new Error('Recording failed: no encoder available');
-  }
+    audioEncoder = null;
 
-  // 11. Clean up resources
-  sourceVideo.pause();
-  if (sourceVideo.parentNode) {
-    sourceVideo.parentNode.removeChild(sourceVideo);
-  }
-  URL.revokeObjectURL(sourceBlobUrl);
+    if (backpressure) {
+      try {
+        backpressure.abort();
+      } catch {}
+      backpressure = null;
+    }
 
-  if (renderAudioContext) {
-    try {
-      renderAudioContext.close();
-    } catch {}
-  }
+    sourceVideo.pause();
+    if (sourceVideo.parentNode) {
+      sourceVideo.parentNode.removeChild(sourceVideo);
+    }
+    URL.revokeObjectURL(sourceBlobUrl);
 
-  if (canvasStream) {
-    canvasStream.getTracks().forEach((t) => t.stop());
+    if (renderAudioContext) {
+      try {
+        renderAudioContext.close();
+      } catch {}
+    }
+
+    if (canvasStream) {
+      canvasStream.getTracks().forEach((t) => t.stop());
+    }
   }
 
   onProgress?.(100);

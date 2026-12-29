@@ -2479,6 +2479,7 @@
 
 /* DOWNLOAD OPTIONS MODAL & REMASTER PROGRESS */
 .clipnu-download-modal-backdrop {
+  font-family: 'Roboto', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Oxygen, Ubuntu, Cantarell, sans-serif;
   position: fixed;
   inset: 0;
   width: 100vw;
@@ -3750,6 +3751,104 @@ button.clipnu-download-card {
   justify-content: center;
   font-size: 11px;
   font-weight: 800;
+  flex-shrink: 0;
+}
+
+.clipnu-save-toast.variant-error {
+  border-color: #f87171;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.6), 0 0 12px rgba(248, 113, 113, 0.25);
+}
+
+.clipnu-save-toast.variant-error .clipnu-save-toast-icon {
+  background: #f87171;
+  color: #09090b;
+}
+
+.clipnu-save-toast.variant-warning {
+  border-color: #fbbf24;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.6), 0 0 12px rgba(251, 191, 36, 0.25);
+}
+
+.clipnu-save-toast.variant-warning .clipnu-save-toast-icon {
+  background: #fbbf24;
+  color: #09090b;
+}
+
+.clipnu-save-toast.variant-info {
+  border-color: #60a5fa;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.6), 0 0 12px rgba(96, 165, 250, 0.25);
+}
+
+.clipnu-save-toast.variant-info .clipnu-save-toast-icon {
+  background: #60a5fa;
+  color: #09090b;
+}
+
+.clipnu-frame-guard-hint {
+  margin: 6px 0 0;
+  font-size: 11.5px;
+  color: #fbbf24;
+  text-align: center;
+}
+
+.clipnu-limit-modal-body {
+  font-family: inherit;
+  margin: 10px 0 16px;
+  font-size: 13px;
+  line-height: 1.5;
+  color: rgba(255, 255, 255, 0.78);
+}
+
+.clipnu-download-dialog button,
+.clipnu-download-dialog input,
+.clipnu-download-dialog select {
+  font-family: inherit;
+}
+
+.clipnu-limit-modal-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.clipnu-export-quota-block {
+  margin-top: 6px;
+  padding-top: 8px;
+  border-top: 1px solid rgba(255, 255, 255, 0.08);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.clipnu-inline-upgrade-link {
+  background: none;
+  border: none;
+  padding: 0;
+  color: #4ade80;
+  font: inherit;
+  font-weight: 600;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+.clipnu-moment-locked-card {
+  background: var(--md-sys-color-surface-container, #202025);
+  border: 1px solid var(--md-sys-color-outline-variant, #2c2c33);
+  border-radius: var(--md-sys-shape-md, 12px);
+  padding: 12px 14px;
+  margin-bottom: 12px;
+}
+
+.clipnu-moment-locked-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.clipnu-select-mode-btn.locked,
+.clipnu-saved-action-btn.edit.locked {
+  opacity: 0.65;
 }
 
 /* Library Storage Progress Card */
@@ -4400,22 +4499,25 @@ button.clipnu-download-card {
    CLIPKI 2.0 M2: ASPECT RATIOS, RESOLUTION/FPS/QUALITY CONTROLS & FALLBACK
    ========================================================================= */
 
-.clipnu-phone-frame.aspect-1-1,
-.clipnu-phone-frame.aspect-4-5,
-.clipnu-phone-frame.aspect-16-9 {
-  height: auto;
+.clipnu-phone-frame.review-mode-viewport.aspect-9-16,
+.clipnu-phone-screen.aspect-9-16 {
+  width: 216px;
+  height: 384px;
 }
 
+.clipnu-phone-frame.review-mode-viewport.aspect-1-1,
 .clipnu-phone-screen.aspect-1-1 {
   width: 240px;
   height: 240px;
 }
 
+.clipnu-phone-frame.review-mode-viewport.aspect-4-5,
 .clipnu-phone-screen.aspect-4-5 {
-  width: 224px;
-  height: 280px;
+  width: 240px;
+  height: 300px;
 }
 
+.clipnu-phone-frame.review-mode-viewport.aspect-16-9,
 .clipnu-phone-screen.aspect-16-9 {
   width: 320px;
   height: 180px;
@@ -5351,4 +5453,1292 @@ button.clipnu-download-card {
 .clipnu-moment-tier-badge.best_available {
   background: rgba(250, 204, 21, 0.14);
   color: #facc15;
+}
+
+/* =========================================================================
+   PRE-LAUNCH UX/UI REDESIGN STYLES (Workstreams A-E)
+   ========================================================================= */
+
+.clipnu-upgrade-highlight-btn {
+  padding: 7px 14px;
+  border-radius: 8px;
+  background: #a3e635;
+  color: #0b0e0b;
+  font-size: 12px;
+  font-weight: 700;
+  border: none;
+  cursor: pointer;
+  transition: transform 0.15s ease, background 0.15s ease;
+  white-space: nowrap;
+}
+.clipnu-upgrade-highlight-btn:hover {
+  background: #bef264;
+}
+
+.clipnu-studio-help-footer {
+  margin-top: 12px;
+  padding-top: 8px;
+  border-top: 1px solid rgba(255, 255, 255, 0.08);
+  display: flex;
+  justify-content: center;
+}
+.clipnu-studio-help-cta {
+  width: 100%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 9px 12px;
+  border-radius: 10px;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  background: rgba(255, 255, 255, 0.04);
+  color: #d4d4d8;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+}
+.clipnu-studio-help-cta:hover {
+  background: rgba(255, 255, 255, 0.08);
+  border-color: rgba(163, 230, 53, 0.35);
+  color: #ffffff;
+}
+
+.clipnu-moment-finder-header-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.clipnu-moment-dismiss-btn {
+  width: 28px;
+  height: 28px;
+  border-radius: 8px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: rgba(255, 255, 255, 0.05);
+  color: #a1a1aa;
+  font-size: 13px;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+.clipnu-moment-dismiss-btn:hover {
+  color: #ffffff;
+  border-color: rgba(255, 255, 255, 0.3);
+}
+
+/* Pro Comparison Modal */
+.clipnu-pro-comparison-dialog {
+  max-width: 440px;
+}
+.clipnu-plan-compare-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+  margin: 12px 0 16px;
+}
+.clipnu-plan-compare-card {
+  border-radius: 12px;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  background: rgba(255, 255, 255, 0.03);
+  padding: 12px;
+}
+.clipnu-plan-compare-card.pro {
+  border-color: rgba(163, 230, 53, 0.55);
+  background: rgba(163, 230, 53, 0.07);
+}
+.clipnu-plan-compare-head {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin-bottom: 10px;
+  padding-bottom: 8px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+}
+.clipnu-plan-compare-name {
+  font-size: 13px;
+  font-weight: 700;
+  color: #ffffff;
+}
+.clipnu-plan-compare-price {
+  font-size: 18px;
+  font-weight: 800;
+  color: #a3e635;
+}
+.clipnu-plan-compare-price small {
+  font-size: 11px;
+  font-weight: 500;
+  color: #a1a1aa;
+}
+.clipnu-plan-compare-list {
+  margin: 0;
+  padding-left: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  font-size: 11.5px;
+  color: #e4e4e7;
+}
+
+.clipnu-confirm-dialog {
+  max-width: 360px;
+}
+.clipnu-confirm-modal-actions {
+  display: flex;
+  gap: 10px;
+  justify-content: flex-end;
+  margin-top: 14px;
+}
+.clipnu-confirm-modal-actions > button {
+  flex: 1;
+  min-height: 38px;
+}
+
+.clipnu-faq-modal-dialog {
+  max-width: 420px;
+}
+.clipnu-faq-modal-body {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  max-height: 62vh;
+  overflow-y: auto;
+  margin-top: 8px;
+}
+.clipnu-faq-shortcuts-box {
+  border-top: 1px solid rgba(255, 255, 255, 0.1);
+  padding-top: 12px;
+}
+.clipnu-faq-shortcuts-title {
+  margin: 0 0 8px;
+  font-size: 12px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: #a1a1aa;
+}
+
+/* AI Captions Locked / Generating / Complete States */
+.clipnu-ai-locked-btn {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 11px 14px;
+  border-radius: 10px;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  background: rgba(255, 255, 255, 0.04);
+  color: #a1a1aa;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.clipnu-ai-locked-btn:hover {
+  border-color: rgba(163, 230, 53, 0.35);
+  color: #ffffff;
+}
+.clipnu-ai-generating-box {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 4px 0;
+}
+.clipnu-ai-generating-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 12px;
+  font-weight: 600;
+  color: #e4e4e7;
+}
+.clipnu-ai-complete-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.clipnu-ai-complete-info {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.clipnu-ai-complete-title {
+  font-size: 12.5px;
+  font-weight: 700;
+  color: #a3e635;
+}
+.clipnu-ai-complete-sub {
+  font-size: 11px;
+  color: #a1a1aa;
+}
+.clipnu-ai-complete-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+/* Balanced 50/50 Bottom Review Row & Rendering Progress */
+.clipnu-review-bottom-actions.balanced-50-50 {
+  display: flex;
+  gap: 10px;
+  width: 100%;
+}
+.clipnu-review-bottom-actions.balanced-50-50 > * {
+  flex: 1;
+}
+.clipnu-rendering-progress-card {
+  box-sizing: border-box;
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  border: 1px solid rgba(163, 230, 53, 0.25);
+  background: rgba(163, 230, 53, 0.06);
+}
+.clipnu-rendering-progress-header {
+  font-size: 12.5px;
+  font-weight: 700;
+  color: #ffffff;
+  text-align: center;
+}
+.clipnu-render-progress-track {
+  box-sizing: border-box;
+  width: 100%;
+  max-width: 100%;
+  height: 6px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.12);
+  overflow: hidden;
+}
+.clipnu-render-progress-fill {
+  height: 100%;
+  border-radius: 999px;
+  background: #a3e635;
+  transition: width 0.2s ease;
+}
+
+/* Simplified Download Form */
+.clipnu-download-form {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin: 12px 0 16px;
+}
+.clipnu-download-field {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+.clipnu-download-field-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+.clipnu-download-field-label {
+  font-size: 11.5px;
+  font-weight: 600;
+  color: #a1a1aa;
+}
+.clipnu-download-select {
+  width: 100%;
+  height: 38px;
+  border-radius: 8px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: #141714;
+  color: #ffffff;
+  padding: 0 10px;
+  font-size: 12.5px;
+  font-weight: 500;
+}
+
+/* Library Compact Stats & YouTube-Style List Layout */
+.clipnu-library-stats-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+.clipnu-library-stats-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.clipnu-stat-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 10px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  background: rgba(255, 255, 255, 0.04);
+  font-size: 11.5px;
+}
+.clipnu-stat-pill.full {
+  border-color: rgba(239, 68, 68, 0.45);
+  background: rgba(239, 68, 68, 0.09);
+}
+.clipnu-stat-pill.warning {
+  border-color: rgba(245, 158, 11, 0.45);
+}
+.clipnu-stat-label {
+  color: #a1a1aa;
+  font-weight: 500;
+}
+.clipnu-stat-value {
+  color: #ffffff;
+  font-weight: 700;
+}
+
+.clipnu-saved-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.clipnu-saved-list-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px;
+  border-radius: 10px;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  background: rgba(255, 255, 255, 0.03);
+  transition: border-color 0.15s ease, background 0.15s ease;
+}
+.clipnu-saved-list-item.selected {
+  border-color: #a3e635;
+  background: rgba(163, 230, 53, 0.08);
+}
+.clipnu-saved-list-thumb-wrap {
+  position: relative;
+  width: 68px;
+  height: 68px;
+  border-radius: 8px;
+  overflow: hidden;
+  flex-shrink: 0;
+  background: #0b0e0b;
+}
+.clipnu-saved-list-thumb {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.clipnu-saved-list-play-btn {
+  position: absolute;
+  inset: 0;
+  margin: auto;
+  width: 28px;
+  height: 28px;
+  border-radius: 999px;
+  border: none;
+  background: rgba(16, 19, 16, 0.78);
+  color: #ffffff;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+.clipnu-saved-list-info {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.clipnu-saved-list-actions {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
+}
+.clipnu-card-select-checkbox.inline {
+  position: static;
+  flex-shrink: 0;
+}
+.clipnu-card-select-checkbox.checked {
+  background: #a3e635;
+  border-color: #a3e635;
+  color: #0b0e0b;
+}
+.clipnu-batch-action-row.two-buttons {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+  width: 100%;
+}
+
+/* Settings Manual Disclosure & Prominent Give Feedback CTA */
+.clipnu-manual-code-toggle {
+  background: none;
+  border: none;
+  padding: 0;
+  color: #a1a1aa;
+  font-size: 11.5px;
+  text-decoration: underline;
+  cursor: pointer;
+  text-align: left;
+}
+.clipnu-manual-code-toggle:hover {
+  color: #ffffff;
+}
+.clipnu-feedback-box.prominent {
+  margin-top: 12px;
+  padding: 14px;
+  border-radius: 12px;
+  border: 1px solid rgba(163, 230, 53, 0.35);
+  background: rgba(163, 230, 53, 0.08);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.clipnu-feedback-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+.clipnu-feedback-title {
+  font-size: 13px;
+  font-weight: 700;
+  color: #ffffff;
+}
+.clipnu-feedback-cta-btn {
+  padding: 8px 14px;
+  border-radius: 8px;
+  background: #a3e635;
+  color: #0b0e0b;
+  font-size: 12px;
+  font-weight: 700;
+  text-decoration: none;
+  white-space: nowrap;
+}
+.clipnu-feedback-cta-btn:hover {
+  background: #bef264;
+}
+
+/* Aspect Ratio Crop Grid & Zoom Stepper */
+.clipnu-zoom-crop-border {
+  box-shadow: 0 0 0 9999px rgba(0, 0, 0, 0.45);
+}
+.clipnu-zoom-thirds-grid {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+.clipnu-zoom-thirds-grid span:nth-child(1),
+.clipnu-zoom-thirds-grid span:nth-child(2) {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 1px;
+  background: rgba(255, 255, 255, 0.25);
+}
+.clipnu-zoom-thirds-grid span:nth-child(1) { left: 33.33%; }
+.clipnu-zoom-thirds-grid span:nth-child(2) { left: 66.66%; }
+.clipnu-zoom-thirds-grid span:nth-child(3),
+.clipnu-zoom-thirds-grid span:nth-child(4) {
+  position: absolute;
+  left: 0;
+  right: 0;
+  height: 1px;
+  background: rgba(255, 255, 255, 0.25);
+}
+.clipnu-zoom-thirds-grid span:nth-child(3) { top: 33.33%; }
+.clipnu-zoom-thirds-grid span:nth-child(4) { top: 66.66%; }
+.clipnu-zoom-step-btn {
+  width: 22px;
+  height: 22px;
+  border-radius: 6px;
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  background: rgba(0, 0, 0, 0.55);
+  color: #ffffff;
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+.clipnu-zoom-step-btn:hover {
+  border-color: #a3e635;
+  color: #a3e635;
+}
+
+/* =========================================================================
+   FINAL PRE-LAUNCH CORRECTIONS: SQUARE WORKSPACE, FILMSTRIP, ALERTS, MODALS
+   ========================================================================= */
+
+.clipnu-preview-fullwidth-workspace {
+  box-sizing: border-box;
+  width: 100%;
+  height: 284px;
+  margin: 0 auto;
+  background: #000000;
+  border-radius: 12px;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  flex-shrink: 0;
+}
+
+.clipnu-ai-cta-card {
+  border: none !important;
+  background: transparent !important;
+  padding: 0 !important;
+}
+
+.clipnu-ai-shimmer-btn {
+  box-sizing: border-box;
+  width: 100%;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  box-shadow: none !important;
+}
+
+.clipnu-phone-frame.review-mode-viewport.aspect-9-16,
+.clipnu-phone-screen.aspect-9-16 {
+  width: 158px;
+  height: 280px;
+}
+
+.clipnu-phone-frame.review-mode-viewport.aspect-1-1,
+.clipnu-phone-screen.aspect-1-1 {
+  width: 260px;
+  height: 260px;
+}
+
+.clipnu-phone-frame.review-mode-viewport.aspect-4-5,
+.clipnu-phone-screen.aspect-4-5 {
+  width: 224px;
+  height: 280px;
+}
+
+.clipnu-phone-frame.review-mode-viewport.aspect-16-9,
+.clipnu-phone-screen.aspect-16-9 {
+  width: 280px;
+  height: 158px;
+}
+
+/* Filmstrip Interactive Trim Timeline */
+.clipnu-filmstrip-wrap {
+  position: relative;
+  width: 100%;
+  height: 46px;
+  border-radius: 8px;
+  overflow: hidden;
+  background: #0b0e0b;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  margin-top: 8px;
+  user-select: none;
+}
+.clipnu-filmstrip-frames {
+  display: grid;
+  grid-template-columns: repeat(8, 1fr);
+  width: 100%;
+  height: 100%;
+}
+.clipnu-filmstrip-thumb {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+.clipnu-filmstrip-thumb.placeholder {
+  background: linear-gradient(135deg, #161a16 0%, #1f241f 100%);
+  border-right: 1px solid rgba(255, 255, 255, 0.05);
+}
+.clipnu-filmstrip-mask {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  background: rgba(0, 0, 0, 0.65);
+  pointer-events: none;
+}
+.clipnu-filmstrip-mask.left { left: 0; }
+.clipnu-filmstrip-mask.right { right: 0; }
+.clipnu-filmstrip-selection {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  border-top: 2.5px solid #a3e635;
+  border-bottom: 2.5px solid #a3e635;
+  box-sizing: border-box;
+  pointer-events: none;
+}
+.clipnu-filmstrip-handle {
+  position: absolute;
+  top: -1px;
+  bottom: -1px;
+  width: 14px;
+  background: #a3e635;
+  border: none;
+  padding: 0;
+  cursor: ew-resize;
+  pointer-events: auto;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.clipnu-filmstrip-handle.left {
+  left: 0;
+  border-radius: 4px 0 0 4px;
+}
+.clipnu-filmstrip-handle.right {
+  right: 0;
+  border-radius: 0 4px 4px 0;
+}
+.clipnu-handle-grip {
+  width: 2px;
+  height: 16px;
+  border-radius: 999px;
+  background: #0b0e0b;
+}
+.clipnu-trim-fine-controls {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: 8px;
+}
+.clipnu-trim-end-group {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.clipnu-trim-end-label {
+  font-size: 11px;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  color: #a1a1aa;
+}
+.clipnu-trim-step-btns {
+  display: inline-flex;
+  gap: 4px;
+}
+.clipnu-trim-step-btn {
+  width: 22px;
+  height: 22px;
+  border-radius: 6px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: rgba(255, 255, 255, 0.06);
+  color: #ffffff;
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+.clipnu-trim-step-btn:hover:not(:disabled) {
+  border-color: #a3e635;
+  color: #a3e635;
+}
+.clipnu-trim-step-btn:disabled {
+  opacity: 0.35;
+  cursor: not-allowed;
+}
+
+/* Compact Feedback Banner */
+.clipnu-feedback-box.prominent {
+  margin-top: 10px;
+  padding: 10px 12px;
+  border-radius: 10px;
+}
+.clipnu-feedback-box.prominent .clipnu-feedback-sub {
+  margin: 0;
+  font-size: 11px;
+  line-height: 1.35;
+}
+.clipnu-feedback-cta-btn {
+  padding: 7px 12px;
+  font-size: 11.5px;
+}
+
+/* Compact Usage Limit Alert Banners */
+.clipnu-usage-alert-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 12px;
+  margin-bottom: 10px;
+  border-radius: 10px;
+  border: 1px solid rgba(239, 68, 68, 0.38);
+  background: rgba(239, 68, 68, 0.08);
+}
+.clipnu-usage-alert-text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+.clipnu-usage-alert-text strong {
+  font-size: 12px;
+  font-weight: 700;
+  color: #fca5a5;
+}
+.clipnu-usage-alert-text span {
+  font-size: 11px;
+  color: #d4d4d8;
+  line-height: 1.35;
+}
+.clipnu-usage-alert-cta {
+  padding: 6px 12px;
+  border-radius: 8px;
+  border: none;
+  background: #a3e635;
+  color: #0b0e0b;
+  font-size: 11.5px;
+  font-weight: 700;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+.clipnu-usage-alert-cta:hover {
+  background: #bef264;
+}
+
+/* Standardized Modal Hierarchy */
+.clipnu-download-dialog {
+  max-width: 400px;
+  padding: 20px;
+  border-radius: 14px;
+}
+.clipnu-download-title {
+  font-size: 16px !important;
+  line-height: 1.3;
+}
+
+/* =========================================================================
+   CONSOLIDATED PRE-LAUNCH DESIGN SYSTEM, WORKSPACE, DROPDOWNS & FEEDBACK
+   Aligned with Clipki Website Tokens (globals.css)
+   ========================================================================= */
+
+.clipnu-overlay-wrapper,
+.clipnu-download-modal-backdrop,
+.clipnu-saved-modal-backdrop {
+  --ck-lime: #B6FF00;
+  --ck-green: #39E75F;
+  --ck-ink: #101310;
+  --ck-ink-deep: #0E0F0C;
+  --ck-surface: #1B211C;
+  --ck-line: #2A322B;
+  --ck-muted: #9AA79C;
+  --ck-record: #FF4D4F;
+  font-family: 'DM Sans', 'Roboto', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+}
+
+.clipnu-overlay-wrapper {
+  background-color: var(--ck-ink);
+}
+
+.clipnu-settings-card,
+.clipnu-m2-export-card,
+.clipnu-trim-card,
+.clipnu-video-card,
+.clipnu-moment-finder-card,
+.clipnu-moment-locked-card {
+  background: var(--ck-surface);
+  border: 1px solid var(--ck-line);
+  border-radius: 10px;
+}
+
+.clipnu-download-dialog {
+  background: var(--ck-ink-deep);
+  border: 1px solid var(--ck-line);
+  border-radius: 12px;
+  max-width: 400px;
+  padding: 20px;
+  box-shadow: 0 20px 50px rgba(0, 0, 0, 0.72);
+}
+
+/* Workstream B: Full-width & full-height black editing workspace */
+.clipnu-preview-fullwidth-workspace {
+  box-sizing: border-box;
+  width: 100%;
+  height: 296px;
+  padding: 14px;
+  margin: 0 auto;
+  background: #000000;
+  border-radius: 10px;
+  border: 1px solid var(--ck-line);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  flex-shrink: 0;
+}
+
+.clipnu-phone-frame.review-mode-viewport.aspect-9-16,
+.clipnu-phone-screen.aspect-9-16 {
+  width: 150px;
+  height: 268px;
+}
+
+.clipnu-phone-frame.review-mode-viewport.aspect-1-1,
+.clipnu-phone-screen.aspect-1-1 {
+  width: 240px;
+  height: 240px;
+}
+
+.clipnu-phone-frame.review-mode-viewport.aspect-4-5,
+.clipnu-phone-screen.aspect-4-5 {
+  width: 214px;
+  height: 268px;
+}
+
+.clipnu-phone-frame.review-mode-viewport.aspect-16-9,
+.clipnu-phone-screen.aspect-16-9 {
+  width: 280px;
+  height: 158px;
+}
+
+/* Workstream I: Shared Dropdown & Form Control Polish */
+.clipnu-download-select,
+.clipnu-m1-select {
+  appearance: none;
+  -webkit-appearance: none;
+  box-sizing: border-box;
+  width: 100%;
+  height: 38px;
+  padding: 0 34px 0 12px;
+  border-radius: 8px;
+  border: 1px solid var(--ck-line);
+  background-color: var(--ck-surface);
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='14' viewBox='0 0 24 24' fill='none' stroke='%239AA79C' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpolyline points='6 9 12 15 18 9'%3E%3C/polyline%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 12px center;
+  background-size: 14px 14px;
+  color: #ffffff;
+  font-family: inherit;
+  font-size: 12.5px;
+  font-weight: 500;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  cursor: pointer;
+  transition: border-color 0.15s ease;
+}
+
+.clipnu-download-select:hover,
+.clipnu-m1-select:hover {
+  border-color: rgba(182, 255, 0, 0.45);
+}
+
+.clipnu-download-select:focus-visible,
+.clipnu-m1-select:focus-visible {
+  outline: 2px solid var(--ck-lime);
+  outline-offset: 2px;
+}
+
+/* Workstream H: Compact Feedback Banner */
+.clipnu-feedback-box.prominent {
+  margin-top: 10px;
+  padding: 10px 14px;
+  border-radius: 10px;
+  border: 1px solid rgba(182, 255, 0, 0.28);
+  background: rgba(182, 255, 0, 0.06);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.clipnu-feedback-box.prominent .clipnu-feedback-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.clipnu-feedback-box.prominent .clipnu-feedback-title {
+  font-size: 12.5px;
+  font-weight: 700;
+  color: #ffffff;
+}
+
+.clipnu-feedback-box.prominent .clipnu-feedback-sub {
+  margin: 0;
+  font-size: 11px;
+  color: var(--ck-muted);
+  line-height: 1.35;
+}
+
+.clipnu-feedback-cta-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 32px;
+  padding: 0 12px;
+  border-radius: 6px;
+  background: var(--ck-lime);
+  color: var(--ck-ink);
+  font-size: 12px;
+  font-weight: 700;
+  text-decoration: none;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.clipnu-feedback-cta-btn:hover {
+  background: #c5ff33;
+}
+
+/* =========================================================================
+   FINAL COORDINATED CORRECTIONS: EDGE-TO-EDGE PREVIEW, ROW FEEDBACK, WEBSITE TOKENS
+   ========================================================================= */
+
+.clipnu-review-phone-wrap {
+  width: 100% !important;
+  align-items: stretch !important;
+}
+
+.clipnu-phone-preview-col {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+}
+
+.clipnu-preview-fullwidth-workspace {
+  box-sizing: border-box;
+  width: calc(100% + 40px);
+  margin-left: -20px;
+  margin-right: -20px;
+  height: 340px;
+  padding: 14px 16px;
+  background: #000000;
+  border-top: 1px solid var(--ck-line, #2A322B);
+  border-bottom: 1px solid var(--ck-line, #2A322B);
+  border-left: none;
+  border-right: none;
+  border-radius: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  flex-shrink: 0;
+}
+
+.clipnu-phone-frame.review-mode-viewport.aspect-9-16,
+.clipnu-phone-screen.aspect-9-16 {
+  width: 175px;
+  height: 312px;
+}
+
+.clipnu-phone-frame.review-mode-viewport.aspect-1-1,
+.clipnu-phone-screen.aspect-1-1 {
+  width: 280px;
+  height: 280px;
+}
+
+.clipnu-phone-frame.review-mode-viewport.aspect-4-5,
+.clipnu-phone-screen.aspect-4-5 {
+  width: 250px;
+  height: 312px;
+}
+
+.clipnu-phone-frame.review-mode-viewport.aspect-16-9,
+.clipnu-phone-screen.aspect-16-9 {
+  width: 340px;
+  height: 191px;
+}
+
+.clipnu-preview-decode-error {
+  position: absolute;
+  inset: 0;
+  z-index: 20;
+  background: rgba(16, 19, 16, 0.9);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 12px;
+  text-align: center;
+  font-size: 12px;
+  color: #fca5a5;
+}
+
+/* Issue 3: Force horizontal row layout on Give Feedback banner (overrides base column) */
+.clipnu-feedback-box.prominent {
+  display: flex !important;
+  flex-direction: row !important;
+  align-items: center !important;
+  justify-content: space-between !important;
+  flex-wrap: nowrap !important;
+  gap: 12px;
+  padding: 10px 14px;
+  border-radius: 6px;
+  border: 1px solid var(--ck-line, #2A322B);
+  background: var(--ck-surface, #1B211C);
+}
+
+.clipnu-feedback-box.prominent .clipnu-feedback-copy {
+  flex: 1;
+  min-width: 0;
+}
+
+/* Primary CTA buttons: Clipki website lime (#B6FF00) + ink (#101310), preserving :disabled and :hover states */
+.clipnu-save-clip-btn:not(:disabled),
+.clipnu-clip-now-btn:not(:disabled),
+.clipnu-upgrade-highlight-btn:not(:disabled),
+.clipnu-feedback-cta-btn:not(:disabled),
+.clipnu-usage-alert-cta:not(:disabled),
+.clipnu-moment-finder-btn.primary:not(:disabled) {
+  background-color: var(--ck-lime, #B6FF00);
+  color: var(--ck-ink, #101310);
+  border-radius: 6px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+
+.clipnu-save-clip-btn:hover:not(:disabled),
+.clipnu-clip-now-btn:hover:not(:disabled),
+.clipnu-upgrade-highlight-btn:hover:not(:disabled),
+.clipnu-feedback-cta-btn:hover:not(:disabled),
+.clipnu-usage-alert-cta:hover:not(:disabled),
+.clipnu-moment-finder-btn.primary:hover:not(:disabled) {
+  background-color: #c5ff33;
+}
+
+.clipnu-save-clip-btn:disabled,
+.clipnu-clip-now-btn:disabled,
+.clipnu-moment-finder-btn.primary:disabled {
+  background-color: #27272a;
+  border: 1px solid #3f3f46;
+  color: #71717a;
+  box-shadow: none;
+  cursor: not-allowed;
+}
+
+/* Secondary buttons: Clipki surface (#1B211C) + line border (#2A322B), preserving hover/disabled */
+.clipnu-settings-secondary-btn,
+.clipnu-review-refresh-btn,
+.clipnu-moment-finder-btn.secondary {
+  background-color: var(--ck-surface, #1B211C);
+  border: 1px solid var(--ck-line, #2A322B);
+  color: #ffffff;
+  border-radius: 6px;
+}
+
+.clipnu-settings-secondary-btn:hover:not(:disabled),
+.clipnu-review-refresh-btn:hover:not(:disabled),
+.clipnu-moment-finder-btn.secondary:hover:not(:disabled) {
+  background-color: #222923;
+  border-color: rgba(154, 167, 156, 0.6);
+}
+
+.clipnu-settings-secondary-btn:disabled,
+.clipnu-review-refresh-btn:disabled,
+.clipnu-moment-finder-btn.secondary:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+/* Destructive / Record buttons */
+.clipnu-stop-recording-btn,
+.clipnu-settings-danger-btn {
+  background-color: #ef4444;
+  color: #ffffff;
+}
+
+.clipnu-stop-recording-btn:hover:not(:disabled),
+.clipnu-settings-danger-btn:hover:not(:disabled) {
+  background-color: #dc2626;
+}
+
+.clipnu-m2-pill-btn,
+.clipnu-download-select,
+.clipnu-m1-select,
+.clipnu-title-input,
+.clipnu-caption-textarea {
+  border-radius: 6px !important;
+  border-color: var(--ck-line, #2A322B);
+}
+
+.clipnu-settings-card,
+.clipnu-m2-export-card,
+.clipnu-trim-card,
+.clipnu-video-card,
+.clipnu-moment-finder-card,
+.clipnu-moment-locked-card,
+.clipnu-saved-list-item,
+.clipnu-download-dialog {
+  border-radius: 8px !important;
+  border-color: var(--ck-line, #2A322B);
+}
+
+/* =========================================================================
+   EDITOR UX & WEBSITE-ALIGNED LESS-BOXY POLISH
+   ========================================================================= */
+
+.clipnu-preview-fullwidth-workspace {
+  position: relative;
+}
+
+.clipnu-preview-context-canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  z-index: 1;
+  opacity: 0.34;
+}
+
+.clipnu-preview-fullwidth-workspace .clipnu-phone-frame {
+  position: relative;
+  z-index: 2;
+}
+
+/* Top-centre icon-only Reset + Check action pair inside zoom overlay (no layout shift) */
+.clipnu-zoom-top-actions {
+  position: absolute;
+  top: 8px;
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  z-index: 25;
+  pointer-events: auto;
+}
+
+.clipnu-zoom-top-actions .clipnu-zoom-check-circle-btn {
+  position: static;
+  top: auto;
+  right: auto;
+}
+
+.clipnu-zoom-reset-icon-btn {
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  background: rgba(14, 15, 12, 0.85);
+  border: 1.5px solid rgba(255, 255, 255, 0.35);
+  color: #ffffff;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  box-shadow: 0 3px 10px rgba(0, 0, 0, 0.55);
+  transition: transform 0.12s ease, background 0.15s ease, border-color 0.15s ease;
+}
+
+.clipnu-zoom-reset-icon-btn:hover {
+  background: #27272a;
+  border-color: #ffffff;
+  transform: scale(1.08);
+}
+
+.clipnu-zoom-reset-icon-btn:active {
+  transform: scale(0.92);
+}
+
+/* Library duration metadata row outside thumbnail */
+.clipnu-saved-meta-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 5px;
+  min-width: 0;
+}
+
+.clipnu-saved-meta-sep,
+.clipnu-saved-meta-dur {
+  font-size: 10.5px;
+  color: var(--ck-muted, #9AA79C);
+}
+
+.clipnu-saved-meta-dur {
+  font-family: ui-monospace, monospace;
+}
+
+/* Pro-only locked trim card */
+.clipnu-trim-card.locked {
+  cursor: pointer;
+}
+
+.clipnu-trim-card.locked .clipnu-filmstrip-wrap,
+.clipnu-trim-card.locked .clipnu-trim-fine-controls {
+  opacity: 0.55;
+  pointer-events: none;
+}
+
+.clipnu-trim-card.locked .clipnu-filmstrip-handle {
+  cursor: not-allowed;
+}
+
+.clipnu-preview-interaction-hint {
+  margin-top: 8px;
+  margin-bottom: 4px;
+  background: transparent;
+  border: none;
+  padding: 2px 0;
+}
+
+/* Less boxy editor & settings hierarchy */
+.clipnu-m2-export-card,
+.clipnu-trim-card,
+.clipnu-settings-card {
+  background: rgba(27, 33, 28, 0.55) !important;
+  border: none !important;
+  border-radius: 8px !important;
+}
+
+.clipnu-settings-divider {
+  display: none;
+}
+
+/* =========================================================================
+   GLOBAL LESS-BOXY DESIGN SYSTEM (Studio, Library & Settings)
+   ========================================================================= */
+
+.clipnu-video-card,
+.clipnu-moment-finder-card,
+.clipnu-moment-locked-card,
+.clipnu-onboarding-card,
+.clipnu-saved-list-item,
+.clipnu-batch-progress-card,
+.clipnu-non-youtube-alert {
+  border: none !important;
+  background: rgba(27, 33, 28, 0.5) !important;
+  border-radius: 8px !important;
+  box-shadow: none !important;
+}
+
+.clipnu-stat-pill {
+  border: none !important;
+  background: rgba(27, 33, 28, 0.65) !important;
+  border-radius: 6px !important;
+}
+
+.clipnu-frame-card-btn {
+  border-radius: 6px !important;
+  border-color: var(--ck-line, #2A322B) !important;
+  background: var(--ck-surface, #1B211C) !important;
+}
+
+.clipnu-frame-card-btn.selected {
+  border-color: var(--ck-lime, #B6FF00) !important;
+}
+
+.clipnu-tabs {
+  border-bottom: 1px solid var(--ck-line, #2A322B);
+}
+
+.clipnu-tab-btn.active {
+  color: var(--ck-lime, #B6FF00) !important;
+}
+
+.clipnu-tab-btn.active::after {
+  background-color: var(--ck-lime, #B6FF00) !important;
 }
