@@ -36,7 +36,7 @@ export default function PricingPage() {
             </div>
           </div>
         )}
-        <PricingSection highlightedPlan={selectedPlan} />
+        <PricingSection highlightedPlan={selectedPlan} showComparison />
       </main>
       <Footer />
     </>

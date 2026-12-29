@@ -1,11 +1,10 @@
 "use client";
 
 import * as React from "react";
-import { Check } from "lucide-react";
+import { Check, Minus } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { ComingSoonModal } from "@/components/checkout/coming-soon-modal";
 import { PlanCheckoutButton } from "@/components/checkout/plan-checkout-button";
-import { InstallClipkiButton } from "@/components/install-clipki-button";
 import { useAuth } from "@/components/auth/auth-provider";
 import {
   fetchPublicPricing,
@@ -13,31 +12,26 @@ import {
   type PublicPricingResponse,
 } from "@/lib/api";
 
-const FREE_FEATURES = [
-  "Real-time YouTube clipping",
-  "10 saved clips",
-  "6 exports per month",
-  "1080p resolution",
-  "30 FPS",
-  "9:16 vertical aspect ratio",
-  "No watermark",
-  "Basic clipping and trimming",
-  "Local video processing",
-  "No mandatory sign-in",
-];
+type ComparisonValue = boolean | string;
 
-const PRO_FEATURES = [
-  "50 saved clips",
-  "Unlimited exports",
-  "2K resolution",
-  "Up to 60 FPS",
-  "YouTube, Twitch and Kick",
-  "All aspect ratios: 9:16, 1:1, 4:5 and 16:9",
-  "Enhanced Export",
-  "Moment Finder",
-  "AI Subtitles",
-  "Advanced editing and trimming",
-  "Batch ZIP export",
+const COMPARISON_ROWS: Array<{
+  feature: string;
+  free: ComparisonValue;
+  pro: ComparisonValue;
+}> = [
+  { feature: "Saved clips", free: "10", pro: "50" },
+  { feature: "Monthly exports", free: "6", pro: "Unlimited" },
+  { feature: "Resolution", free: "1080p", pro: "2K" },
+  { feature: "Frame rate", free: "30 FPS", pro: "Up to 60 FPS" },
+  { feature: "YouTube clipping", free: true, pro: true },
+  { feature: "Twitch support", free: false, pro: true },
+  { feature: "Kick support", free: false, pro: true },
+  { feature: "Aspect ratios", free: "9:16", pro: "9:16, 1:1, 4:5, 16:9" },
+  { feature: "Enhanced Export", free: false, pro: true },
+  { feature: "Moment Finder", free: false, pro: true },
+  { feature: "AI Subtitles", free: false, pro: true },
+  { feature: "Advanced editing and trimming", free: false, pro: true },
+  { feature: "Batch ZIP export", free: false, pro: true },
 ];
 
 function formatUsd(cents: number): string {
@@ -45,10 +39,45 @@ function formatUsd(cents: number): string {
   return Number.isInteger(dollars) ? `$${dollars}` : `$${dollars.toFixed(2)}`;
 }
 
+function ComparisonCell({
+  value,
+  isPro = false,
+}: {
+  value: ComparisonValue;
+  isPro?: boolean;
+}) {
+  if (value === true) {
+    return (
+      <span className="inline-flex items-center justify-center">
+        <Check
+          className={`h-4 w-4 ${isPro ? "text-lime" : "text-white/80"}`}
+          aria-hidden="true"
+        />
+        <span className="sr-only">Yes</span>
+      </span>
+    );
+  }
+  if (value === false) {
+    return (
+      <span className="inline-flex items-center justify-center">
+        <Minus className="h-4 w-4 text-muted/60" aria-hidden="true" />
+        <span className="sr-only">No</span>
+      </span>
+    );
+  }
+  return (
+    <span className={isPro ? "font-medium text-white" : "text-muted"}>
+      {value}
+    </span>
+  );
+}
+
 export function PricingSection({
   highlightedPlan,
+  showComparison = false,
 }: {
   highlightedPlan?: "monthly" | "yearly" | "lifetime" | null;
+  showComparison?: boolean;
 }) {
   const { user, entitlement } = useAuth();
   const [pricing, setPricing] = React.useState<PublicPricingResponse | null>(
@@ -130,135 +159,68 @@ export function PricingSection({
       aria-labelledby="pricing-heading"
       className="border-t border-line/60 py-16 sm:py-24"
     >
-      <div className="mx-auto max-w-[1380px] px-4 sm:px-6 lg:px-8">
+      <div className="mx-auto max-w-6xl px-4 sm:px-6">
         <div className="max-w-2xl">
           <p className="font-mono text-xs uppercase tracking-[0.14em] text-lime">
             Simple Pricing
           </p>
           <h2
             id="pricing-heading"
-            className="mt-3 font-[family-name:var(--font-display)] text-3xl sm:text-4xl lg:text-[42px] font-bold tracking-tight text-white leading-[1.12]"
+            className="mt-3 font-[family-name:var(--font-display)] text-3xl sm:text-4xl font-bold tracking-tight text-white"
           >
-            Start free. Upgrade when you need unlimited exports.
+            Start free. Upgrade when you need more.
           </h2>
-          <p className="mt-4 text-base sm:text-lg text-muted leading-relaxed">
-            Your clips always render and stay on your own device — zero cloud
-            video uploads, zero watermarks.
+          <p className="mt-3 text-base text-muted">
+            {showComparison
+              ? "Choose a Clipki Pro billing option below, or compare Free vs Pro capabilities."
+              : "Every Clipki Pro plan unlocks identical features — only the billing cadence differs."}
           </p>
         </div>
 
         {user && isProSub && !isProLifetime && (
-          <div className="mt-8 rounded-lg border border-lime/40 bg-surface p-4 text-sm text-white">
+          <div className="mt-6 rounded-lg border border-lime/40 bg-surface p-4 text-sm text-white">
             You currently have an{" "}
             <strong className="text-lime">
               active Pro{" "}
               {entitlement?.licenceType === "yearly" ? "Yearly" : "Monthly"} (
               {entitlement?.status})
             </strong>{" "}
-            subscription. You can manage or cancel it in your Account page, or
-            upgrade to Pro Lifetime below.
+            subscription. Manage it in your Account page or upgrade to Pro
+            Lifetime below.
           </div>
         )}
 
-        <div className="mt-12 grid grid-cols-1 gap-6 md:grid-cols-2 xl:grid-cols-4 lg:gap-7">
-          {/* Free Tier */}
-          <div className="flex flex-col justify-between rounded-[var(--ck-radius)] border border-line bg-surface/80 p-7 sm:p-8">
-            <div className="flex-1">
-              <div className="flex items-center justify-between gap-2">
-                <h3 className="font-[family-name:var(--font-display)] text-xl font-bold text-white">
-                  Free
-                </h3>
-              </div>
-
-              <div className="mt-4 flex items-baseline gap-2">
-                <span className="font-mono text-4xl font-bold tracking-tight text-white">
-                  $0
-                </span>
-                <span className="font-mono text-xs uppercase tracking-[0.08em] text-muted">
-                  forever
-                </span>
-              </div>
-
-              <p className="mt-3 min-h-[44px] text-sm leading-relaxed text-muted">
-                Start clipping immediately with no account or card required.
-              </p>
-
-              <div className="my-6 border-t border-line/70" />
-
-              <ul className="space-y-3 text-[14.5px] leading-relaxed text-white/90">
-                {FREE_FEATURES.map((item) => (
-                  <li key={item} className="flex items-start gap-3">
-                    <Check
-                      className="mt-1 h-4 w-4 shrink-0 text-lime"
-                      aria-hidden="true"
-                    />
-                    <span>{item}</span>
-                  </li>
-                ))}
-              </ul>
-            </div>
-
-            <div className="mt-8 pt-2">
-              <InstallClipkiButton
-                variant="outline"
-                label="Get Started / Install Free"
-                className="w-full"
-              />
-            </div>
-          </div>
-
-          {/* Pro Monthly Tier */}
+        {/* Three Equally Sized Pro Plan Cards */}
+        <div className="mt-10 grid grid-cols-1 gap-6 md:grid-cols-3">
+          {/* Card 1: Pro Monthly */}
           <div
-            className={`flex flex-col justify-between rounded-[var(--ck-radius)] border bg-surface p-7 sm:p-8 ${
+            className={`flex flex-col justify-between rounded-[var(--ck-radius)] border bg-surface/80 p-7 sm:p-8 ${
               highlightedPlan === "monthly"
-                ? "border-lime shadow-[0_20px_60px_rgba(182,255,0,0.16)]"
+                ? "border-lime shadow-[0_20px_60px_rgba(182,255,0,0.14)]"
                 : "border-line"
             }`}
           >
-            <div className="flex-1">
-              <div className="flex items-center justify-between gap-2">
-                <h3 className="font-[family-name:var(--font-display)] text-xl font-bold text-white">
-                  Pro Monthly
-                </h3>
-              </div>
+            <div>
+              <h3 className="font-[family-name:var(--font-display)] text-lg font-bold text-white">
+                Pro Monthly
+              </h3>
 
-              <div className="mt-4 flex items-baseline gap-2">
+              <div className="mt-5 flex items-baseline gap-2">
                 <span className="font-mono text-4xl font-bold tracking-tight text-white">
                   {formatUsd(monthlyCents)}
                 </span>
                 <span className="font-mono text-sm text-muted">/month</span>
                 <span className="ml-1 font-mono text-sm text-muted line-through">
-                  {formatUsd(monthlyRefCents)}/mo
+                  {formatUsd(monthlyRefCents)}
                 </span>
               </div>
 
-              <p className="mt-3 min-h-[44px] text-sm leading-relaxed text-muted">
-                Flexible monthly billing. Automatically renews until cancelled.
+              <p className="mt-4 text-sm leading-relaxed text-muted">
+                Flexible monthly billing.
               </p>
-
-              <div className="my-6 border-t border-line/70" />
-
-              <ul className="space-y-3 text-[14.5px] leading-relaxed text-white/90">
-                <li className="flex items-start gap-3 font-medium text-white">
-                  <Check
-                    className="mt-1 h-4 w-4 shrink-0 text-lime"
-                    aria-hidden="true"
-                  />
-                  <span>Everything in Free</span>
-                </li>
-                {PRO_FEATURES.map((item) => (
-                  <li key={item} className="flex items-start gap-3">
-                    <Check
-                      className="mt-1 h-4 w-4 shrink-0 text-lime"
-                      aria-hidden="true"
-                    />
-                    <span>{item}</span>
-                  </li>
-                ))}
-              </ul>
             </div>
 
-            <div className="mt-8 pt-2">
+            <div className="mt-8">
               <Button
                 type="button"
                 variant="outline"
@@ -271,58 +233,35 @@ export function PricingSection({
             </div>
           </div>
 
-          {/* Pro Yearly Tier */}
+          {/* Card 2: Pro Yearly */}
           <div
-            className={`flex flex-col justify-between rounded-[var(--ck-radius)] border bg-surface p-7 sm:p-8 ${
+            className={`flex flex-col justify-between rounded-[var(--ck-radius)] border bg-surface/80 p-7 sm:p-8 ${
               highlightedPlan === "yearly"
-                ? "border-lime shadow-[0_20px_60px_rgba(182,255,0,0.16)]"
+                ? "border-lime shadow-[0_20px_60px_rgba(182,255,0,0.14)]"
                 : "border-line"
             }`}
           >
-            <div className="flex-1">
-              <div className="flex items-center justify-between gap-2">
-                <h3 className="font-[family-name:var(--font-display)] text-xl font-bold text-white">
-                  Pro Yearly
-                </h3>
-              </div>
+            <div>
+              <h3 className="font-[family-name:var(--font-display)] text-lg font-bold text-white">
+                Pro Yearly
+              </h3>
 
-              <div className="mt-4 flex items-baseline gap-2">
+              <div className="mt-5 flex items-baseline gap-2">
                 <span className="font-mono text-4xl font-bold tracking-tight text-white">
                   {formatUsd(yearlyCents)}
                 </span>
                 <span className="font-mono text-sm text-muted">/year</span>
                 <span className="ml-1 font-mono text-sm text-muted line-through">
-                  {formatUsd(yearlyRefCents)}/yr
+                  {formatUsd(yearlyRefCents)}
                 </span>
               </div>
 
-              <p className="mt-3 min-h-[44px] text-sm leading-relaxed text-muted">
-                Annual billing. Automatically renews yearly until cancelled.
+              <p className="mt-4 text-sm leading-relaxed text-muted">
+                Better value with annual billing.
               </p>
-
-              <div className="my-6 border-t border-line/70" />
-
-              <ul className="space-y-3 text-[14.5px] leading-relaxed text-white/90">
-                <li className="flex items-start gap-3 font-medium text-white">
-                  <Check
-                    className="mt-1 h-4 w-4 shrink-0 text-lime"
-                    aria-hidden="true"
-                  />
-                  <span>Everything in Pro Monthly</span>
-                </li>
-                {PRO_FEATURES.map((item) => (
-                  <li key={item} className="flex items-start gap-3">
-                    <Check
-                      className="mt-1 h-4 w-4 shrink-0 text-lime"
-                      aria-hidden="true"
-                    />
-                    <span>{item}</span>
-                  </li>
-                ))}
-              </ul>
             </div>
 
-            <div className="mt-8 pt-2">
+            <div className="mt-8">
               <Button
                 type="button"
                 variant="outline"
@@ -335,17 +274,17 @@ export function PricingSection({
             </div>
           </div>
 
-          {/* Pro Lifetime Tier */}
+          {/* Card 3: Pro Lifetime (Subtly Highlighted) */}
           <div
-            className={`flex flex-col justify-between rounded-[var(--ck-radius)] border bg-surface p-7 sm:p-8 shadow-[0_20px_70px_rgba(182,255,0,0.08)] ${
+            className={`flex flex-col justify-between rounded-[var(--ck-radius)] border bg-surface p-7 sm:p-8 shadow-[0_20px_60px_rgba(182,255,0,0.06)] ${
               highlightedPlan === "lifetime"
-                ? "border-lime shadow-[0_20px_70px_rgba(182,255,0,0.18)]"
-                : "border-lime/60"
+                ? "border-lime shadow-[0_20px_60px_rgba(182,255,0,0.16)]"
+                : "border-lime/55"
             }`}
           >
-            <div className="flex-1">
+            <div>
               <div className="flex items-center justify-between gap-2">
-                <h3 className="font-[family-name:var(--font-display)] text-xl font-bold text-white">
+                <h3 className="font-[family-name:var(--font-display)] text-lg font-bold text-white">
                   Pro Lifetime
                 </h3>
                 <span className="rounded-full bg-lime/15 px-2.5 py-0.5 font-mono text-[11px] font-semibold uppercase tracking-wider text-lime">
@@ -353,7 +292,7 @@ export function PricingSection({
                 </span>
               </div>
 
-              <div className="mt-4 flex flex-wrap items-baseline gap-2">
+              <div className="mt-5 flex flex-wrap items-baseline gap-2">
                 {!pricingLoaded ? (
                   <span
                     className="inline-block h-10 w-24 animate-pulse rounded bg-lime/15 align-middle"
@@ -365,7 +304,7 @@ export function PricingSection({
                       {formatUsd(lifetimeCents)}
                     </span>
                     <span className="font-mono text-sm text-muted">
-                      one-time
+                      One-time payment
                     </span>
                     {lifetimeIntroActive && (
                       <span className="ml-1 font-mono text-sm text-muted line-through">
@@ -391,55 +330,80 @@ export function PricingSection({
                 )}
               </div>
 
-              <p className="mt-3 min-h-[44px] text-sm leading-relaxed text-muted">
-                Pay once in USD — no recurring subscription.
+              <p className="mt-4 text-sm leading-relaxed text-muted">
+                Pay once. Keep Pro forever.
               </p>
-
-              <div className="my-6 border-t border-line/70" />
-
-              <ul className="space-y-3 text-[14.5px] leading-relaxed text-white/90">
-                <li className="flex items-start gap-3 font-medium text-white">
-                  <Check
-                    className="mt-1 h-4 w-4 shrink-0 text-lime"
-                    aria-hidden="true"
-                  />
-                  <span>Everything in Pro</span>
-                </li>
-                {PRO_FEATURES.map((item) => (
-                  <li key={item} className="flex items-start gap-3">
-                    <Check
-                      className="mt-1 h-4 w-4 shrink-0 text-lime"
-                      aria-hidden="true"
-                    />
-                    <span>{item}</span>
-                  </li>
-                ))}
-                <li className="flex items-start gap-3 text-lime">
-                  <Check
-                    className="mt-1 h-4 w-4 shrink-0 text-lime"
-                    aria-hidden="true"
-                  />
-                  <span>
-                    Future Clipki Pro features at no additional charge
-                  </span>
-                </li>
-              </ul>
             </div>
 
-            <div className="mt-8 pt-2">
+            <div className="mt-8">
               <PlanCheckoutButton
                 planType="lifetime"
-                label="Get Lifetime Access"
+                label="Get Lifetime"
                 className="w-full"
               />
             </div>
           </div>
         </div>
 
-        <p className="mt-8 text-xs sm:text-sm text-muted">
-          All prices are in USD. Pro Monthly, Pro Yearly, and Pro Lifetime
-          include identical Pro features.
-        </p>
+        {/* Dedicated Pricing Page: Free vs Pro Feature Comparison */}
+        {showComparison && (
+          <div id="comparison" className="mt-16 sm:mt-20">
+            <div className="max-w-2xl">
+              <p className="font-mono text-xs uppercase tracking-[0.14em] text-lime">
+                Feature Comparison
+              </p>
+              <h3 className="mt-2 font-[family-name:var(--font-display)] text-2xl sm:text-3xl font-bold tracking-tight text-white">
+                Free vs Pro
+              </h3>
+              <p className="mt-2 text-sm text-muted">
+                Pro Monthly, Pro Yearly, and Pro Lifetime include all Pro
+                features listed below.
+              </p>
+            </div>
+
+            <div className="mt-8 overflow-x-auto">
+              <table className="w-full min-w-[520px] border-collapse text-left text-sm">
+                <thead>
+                  <tr className="border-b border-line">
+                    <th
+                      scope="col"
+                      className="py-4 pr-4 font-mono text-xs font-medium uppercase tracking-[0.1em] text-muted"
+                    >
+                      Features
+                    </th>
+                    <th
+                      scope="col"
+                      className="w-36 px-4 py-4 text-center font-mono text-xs font-medium uppercase tracking-[0.1em] text-white"
+                    >
+                      Free
+                    </th>
+                    <th
+                      scope="col"
+                      className="w-48 bg-lime/[0.04] px-4 py-4 text-center font-mono text-xs font-semibold uppercase tracking-[0.1em] text-lime"
+                    >
+                      Pro
+                    </th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-line/60">
+                  {COMPARISON_ROWS.map((row) => (
+                    <tr key={row.feature} className="hover:bg-white/[0.015]">
+                      <td className="py-3.5 pr-4 text-white/90">
+                        {row.feature}
+                      </td>
+                      <td className="px-4 py-3.5 text-center">
+                        <ComparisonCell value={row.free} />
+                      </td>
+                      <td className="bg-lime/[0.04] px-4 py-3.5 text-center">
+                        <ComparisonCell value={row.pro} isPro />
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        )}
       </div>
 
       <ComingSoonModal
