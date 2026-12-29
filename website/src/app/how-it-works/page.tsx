@@ -13,54 +13,76 @@ import {
 export const metadata: Metadata = {
   title: "How It Works",
   description:
-    "Learn how Clipki captures video moments in real time on YouTube, combines regions into a vertical composition, and exports clips locally in your browser.",
+    "See how Clipki works in four stages—Capture, Discover, Create, and Export—turning live or recorded moments into shareable clips in Chrome.",
   alternates: {
     canonical: "/how-it-works",
   },
   openGraph: {
     title: "How It Works · Clipki",
     description:
-      "Open a YouTube video, launch Clipki, select your regions, preview the vertical composition, and export locally.",
+      "Capture while you watch, discover standout moments with Moment Finder, customize with captions and trimming, and export locally.",
     url: "/how-it-works",
   },
   twitter: {
     card: "summary_large_image",
     title: "How It Works · Clipki",
     description:
-      "Open a YouTube video, launch Clipki, select your regions, preview the vertical composition, and export locally.",
+      "Capture while you watch, discover standout moments with Moment Finder, customize with captions and trimming, and export locally.",
   },
 };
 
-const WORKFLOW_STEPS = [
+const WORKFLOW_STAGES = [
   {
     number: "01",
-    title: "Open a supported video",
+    label: "CAPTURE",
+    badge: "YouTube (Free) · Twitch & Kick (Pro)",
+    title: "Capture moments in real time while you watch",
     detail:
-      "Navigate to a YouTube watch page in Google Chrome. Clipki activates only when you open it on a supported YouTube video tab.",
+      "Open a supported video, stream, or VOD in Google Chrome and launch Clipki from your toolbar. Draw one frame for a single shot—or two frames for a split-screen layout—and record the moment as it plays without downloading the entire video.",
+    highlights: [
+      "YouTube supported on Free and Pro",
+      "Twitch and Kick live streams, VODs, and clips on Pro",
+      "1-frame or 2-frame split-screen capture directly in Chrome",
+    ],
   },
   {
     number: "02",
-    title: "Launch Clipki",
+    label: "DISCOVER",
+    badge: "Pro",
+    title: "Find standout moments faster with Moment Finder",
     detail:
-      "Click the Clipki icon in your Chrome toolbar to open the Studio sidebar directly alongside the video player.",
+      "Instead of scrubbing through long timelines manually, click Find moments in Moment Finder to scan the video locally and surface potentially interesting timestamps. Jump straight to candidate moments and record only what matters.",
+    highlights: [
+      "Scans locally inside Chrome on your device",
+      "Surfaces candidate timestamps so you can review and clip faster",
+      "Available on Clipki Pro",
+    ],
   },
   {
     number: "03",
-    title: "Select and capture video regions",
+    label: "CREATE",
+    badge: "Title Banners (Free) · Editing & AI Subtitles (Pro)",
+    title: "Shape, trim, and caption your clip",
     detail:
-      "Draw one or two crop frames directly over the video—for example, one on a streamer camera and one on gameplay, or a single vertical frame—and start recording while the video plays.",
+      "Preview your captured clip in split-screen or single-frame view and add a title banner (Free & Pro). With Pro, trim your start and end points on the timeline, switch between 9:16, 1:1, 4:5, and 16:9 video shapes, and click Generate AI Subtitles to add styled captions.",
+    highlights: [
+      "9:16 vertical video shape and title banners on Free",
+      "9:16, 1:1, 4:5, and 16:9 video shapes on Pro",
+      "Advanced trimming, local AI Subtitles, and caption styles on Pro",
+    ],
   },
   {
     number: "04",
-    title: "Preview the composition",
+    label: "EXPORT",
+    badge: "1080p Enhanced (Free) · 2K QHD & Batch ZIP (Pro)",
+    title: "Preview, pick your quality, and download locally",
     detail:
-      "Stop recording to inspect your vertical 9:16 composition, adjust framing or split layout, trim the start and end points, and add an optional caption bubble.",
-  },
-  {
-    number: "05",
-    title: "Export the clip locally",
-    detail:
-      "Save the finished clip directly to your device through your browser. Processing happens locally; output quality depends on the original video quality, playback conditions, device performance, and recording settings.",
+      "Preview your finished clip and export directly to your Downloads folder with no Clipki watermark. Free includes 1080p at 30 FPS with Standard quality and 1080p Enhanced Export (Balanced Clarity). Pro unlocks High and Studio quality presets, 2K QHD Enhanced Export, Maximum Clarity, up to 60 FPS, and Batch ZIP Export.",
+    highlights: [
+      "Free: 6 exports/month, 10 saved clips, 1080p 30 FPS, Standard preset & 1080p Enhanced Export (Balanced Clarity)",
+      "Pro: Unlimited exports, 50 saved clips, up to 2K QHD & 60 FPS, Standard/High/Studio presets, and Maximum Clarity",
+      "Batch ZIP Export to download multiple saved clips together (Pro)",
+    ],
   },
 ] as const;
 
@@ -78,52 +100,69 @@ export default function HowItWorksPage() {
         <div className="mx-auto max-w-5xl px-4 sm:px-6">
           <header className="max-w-3xl border-b border-line pb-10">
             <span className="font-mono text-xs uppercase tracking-[0.14em] text-lime">
-              Workflow
+              Capture → Create → Share
             </span>
             <h1 className="mt-3 font-[family-name:var(--font-display)] text-4xl sm:text-6xl font-extrabold leading-[0.98] tracking-[-0.035em] text-white">
               How Clipki works.
             </h1>
             <p className="mt-4 text-base sm:text-lg leading-relaxed text-muted">
-              Clipki runs inside your Chrome browser to capture video moments in
-              real time and compose vertical clips from the active YouTube watch
-              page—without uploading footage to external servers.
+              Clipki is a real-time video clipping tool—not another heavy video
+              editor. Capture moments while watching live or recorded content,
+              shape them for short-form, and export ready-to-share clips locally
+              from Chrome.
             </p>
             <div className="mt-7 flex flex-wrap items-center gap-3.5">
               <InstallClipkiButton size="md" />
+              <Button asChild variant="outline" size="md">
+                <Link href="/pricing#comparison">Compare Free vs Pro</Link>
+              </Button>
               <Button asChild variant="outline" size="md">
                 <Link href="/help">Read Help &amp; FAQ</Link>
               </Button>
             </div>
           </header>
 
-          <section aria-label="Product demo video" className="py-12 border-b border-line">
+          <section
+            aria-label="Product demo video"
+            className="py-12 border-b border-line"
+          >
             <ProductVideo
               src="/demo/clipki-promo.mp4"
               poster="/demo/clipki-promo-poster.webp"
             />
           </section>
 
-          <section aria-label="Step-by-step workflow" className="py-12 sm:py-16">
+          <section aria-label="Four-stage workflow" className="py-12 sm:py-16">
             <h2 className="font-[family-name:var(--font-display)] text-2xl sm:text-3xl font-extrabold tracking-[-0.025em] text-white">
-              Five steps from watch page to vertical clip
+              Four stages from live moment to shareable clip
             </h2>
 
             <ol className="mt-8 divide-y divide-line border-y border-line">
-              {WORKFLOW_STEPS.map((step) => (
+              {WORKFLOW_STAGES.map((stage) => (
                 <li
-                  key={step.number}
-                  className="grid grid-cols-1 gap-4 py-8 sm:grid-cols-[96px_1fr] sm:items-start"
+                  key={stage.number}
+                  className="grid grid-cols-1 gap-4 py-8 sm:grid-cols-[140px_1fr] sm:items-start"
                 >
-                  <span className="font-mono text-sm font-semibold text-lime pt-1">
-                    STEP {step.number}
-                  </span>
+                  <div className="pt-1">
+                    <span className="font-mono text-sm font-semibold text-lime">
+                      {stage.number} — {stage.label}
+                    </span>
+                  </div>
                   <div>
-                    <h3 className="text-xl font-bold tracking-[-0.015em] text-white">
-                      {step.title}
+                    <span className="inline-block rounded-full border border-lime/30 bg-lime/10 px-2.5 py-0.5 font-mono text-[11px] text-lime">
+                      {stage.badge}
+                    </span>
+                    <h3 className="mt-2.5 text-xl font-bold tracking-[-0.015em] text-white">
+                      {stage.title}
                     </h3>
                     <p className="mt-2 max-w-2xl text-[15px] leading-relaxed text-muted">
-                      {step.detail}
+                      {stage.detail}
                     </p>
+                    <ul className="mt-3 space-y-1.5 text-sm text-white/85 list-disc pl-5">
+                      {stage.highlights.map((item) => (
+                        <li key={item}>{item}</li>
+                      ))}
+                    </ul>
                   </div>
                 </li>
               ))}
@@ -139,14 +178,12 @@ export default function HowItWorksPage() {
             </h2>
             <ul className="mt-3 space-y-2 text-sm leading-relaxed text-muted list-disc pl-5">
               <li>
-                Exported clip resolution, frame rate, and smoothness depend on
-                the source video&apos;s playback quality, network buffering,
-                device hardware performance, and your recording settings.
+                Clipki processes your video locally in Chrome; your video clips
+                are not uploaded to Clipki servers.
               </li>
               <li>
-                Clipki does not download entire source videos or bypass platform
-                restrictions; it captures only the moment you record in real
-                time.
+                Clipki does not download entire source videos—it captures only
+                the moment you record in real time.
               </li>
               <li>
                 Only record and export content that you own or have permission

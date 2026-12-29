@@ -70,11 +70,13 @@ export function WhyClipkiSection() {
             className="grid grid-cols-1 items-center gap-6 py-10 sm:py-12 lg:grid-cols-12 lg:gap-10"
           >
             <h3 className="font-[family-name:var(--font-display)] text-3xl sm:text-4xl font-extrabold tracking-[-0.03em] text-white lg:col-span-5">
-              Combine regions vertically.
+              Combine regions &amp; shape your clip.
             </h3>
             <p className="text-base leading-relaxed text-muted lg:col-span-4">
-              Stack two regions—like a speaker and slides, or cam and screen—or
-              frame a single shot with an optional title banner.
+              Stack two regions—like a speaker and gameplay—or frame a single
+              shot with a title banner. Pro unlocks Moment Finder, AI subtitles
+              with caption styles, advanced trimming, and 9:16, 1:1, 4:5, or
+              16:9 video shapes.
             </p>
             <div className="flex items-center justify-between gap-3 lg:col-span-3">
               <div className="flex items-center gap-1 rounded-[2px] border border-line bg-surface/60 p-1">
@@ -142,9 +144,10 @@ export function WhyClipkiSection() {
               Preview and export locally.
             </h3>
             <p className="text-base leading-relaxed text-muted lg:col-span-4">
-              Preview and export clips directly on your device. Your video stays
-              on your device while you create your clip. Go from a live moment
-              to a ready-to-share clip without leaving your browser.
+              Preview and export clips directly on your device with 1080p
+              Enhanced Export on Free—or 2K QHD, 60 FPS, Maximum Clarity, and
+              Batch ZIP Export on Pro. Your video stays on your device while
+              you create your clip.
             </p>
             <div className="flex flex-wrap items-center gap-2 font-mono text-[11px] lg:col-span-3 lg:justify-end">
               <span className="rounded-[2px] border border-line px-3 py-1.5 text-muted">

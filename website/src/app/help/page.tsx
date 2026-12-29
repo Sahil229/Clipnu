@@ -44,7 +44,7 @@ const FAQ_SECTIONS = [
     items: [
       {
         q: "What is included in the Free plan?",
-        a: "The Free plan works on YouTube with no sign-in required. It includes up to 6 exports per month, up to 10 saved clips in your library, 1080p resolution at 30 FPS, and vertical (9:16) clips with no watermark.",
+        a: "The Free plan works on YouTube with no sign-in required. It includes up to 6 exports per calendar month, up to 10 saved clips in your Library, 1080p resolution at 30 FPS, the Standard quality preset, 1080p Enhanced Export (Balanced Clarity), and vertical (9:16) clips with no Clipki watermark.",
       },
       {
         q: "What happens when I reach the 6-export monthly limit, and when does it reset?",
@@ -66,11 +66,11 @@ const FAQ_SECTIONS = [
     items: [
       {
         q: "What extra features do I get with Clipki Pro?",
-        a: "Pro unlocks Twitch and Kick support, unlimited exports, up to 50 saved clips, up to 2K resolution and 60 FPS, and additional video shapes (9:16, 1:1, 4:5, and 16:9). It also includes Moment Finder (helps surface standout moments so you can jump straight to them), local AI Subtitles with caption styles, advanced clip trimming, Enhanced Export for sharper output, and Batch ZIP export to download multiple clips together.",
+        a: "Pro unlocks Twitch and Kick support, unlimited exports, up to 50 saved clips in your Library, up to 2K QHD resolution and 60 FPS, Standard, High, and Studio quality presets, 2K QHD Enhanced Export with Maximum Clarity deblur, and additional video shapes (9:16, 1:1, 4:5, and 16:9).",
       },
       {
-        q: "What are Creator Presets and Custom Branding?",
-        a: "With Pro, Creator Presets let you save up to 20 reusable setups (layout split, video shape, caption style, handle overlay, and export settings) so you can apply your look in one click. Custom Branding lets you add an @handle text overlay in any of the four corners with adjustable transparency (it is a text handle overlay, not an image or logo uploader).",
+        q: "How do Moment Finder, AI Subtitles, Trimming, and Batch ZIP Export work?",
+        a: "Moment Finder scans a video locally when you click Find moments to surface candidate timestamps so you can jump straight to standout moments (it helps you discover highlights faster, without guaranteeing perfect detection). AI Subtitles transcribes your clip locally when you click Generate AI Subtitles and lets you apply caption styles. Pro also includes filmstrip trimming and Batch ZIP Export in Library to download multiple saved clips together.",
       },
     ],
   },
@@ -96,7 +96,7 @@ const FAQ_SECTIONS = [
       },
       {
         q: "How do I connect my account, and how many devices can use Pro?",
-        a: "Sign in on this website, open your Account page, and click Connect Extension (or copy the 5-minute one-time code into Extension Settings → Account). Each Pro account can be active on one Chrome installation at a time. To move Pro to a different computer or a reinstalled browser, open your Account page, click Release / Transfer Device, and then connect your extension on the new device.",
+        a: "Sign in on this website, open your Account page, and click Connect Extension—your browser connects automatically. If automatic connection cannot complete in your browser, a backup code appears; open Clipki → Settings → Account → Having trouble connecting? and enter the code. Each Pro account can be active on one Chrome installation at a time. To move Pro to another device, open your Account page, click Release / Transfer Device, and connect on the new device.",
       },
     ],
   },

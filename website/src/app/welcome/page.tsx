@@ -18,15 +18,15 @@ const CAPABILITIES = [
   },
   {
     icon: Sparkles,
-    title: "Create shareable clips",
+    title: "Discover & customize",
     description:
-      "Frame single or split-screen 9:16 clips right in Chrome, and unlock Moment Finder, trimming, and more shapes on Pro.",
+      "Frame single or split-screen 9:16 clips with a title banner on Free. Pro unlocks Moment Finder, trimming, AI subtitles with caption styles, and 1:1, 4:5, and 16:9 shapes.",
   },
   {
     icon: Subtitles,
     title: "Export on your device",
     description:
-      "Save clips straight to your Downloads folder. Add AI subtitles, Enhanced Export, and multi-clip ZIP downloads on Pro.",
+      "Save 1080p clips with Standard quality and 1080p Enhanced Export (Balanced Clarity) on Free. Pro unlocks High/Studio presets, 2K Enhanced Export, Maximum Clarity, 60 FPS, and Batch ZIP Export.",
   },
 ];
 
@@ -58,11 +58,14 @@ export default function WelcomePage() {
               required. Free includes{" "}
               <strong className="text-white">
                 6 YouTube exports per month
-              </strong>{" "}
-              and{" "}
-              <strong className="text-white">10 saved clips</strong>. Want to
-              clip on Twitch and Kick or unlock unlimited exports? You can
-              upgrade to Pro anytime.
+              </strong>
+              ,{" "}
+              <strong className="text-white">10 saved clips</strong>, and{" "}
+              <strong className="text-white">
+                1080p Enhanced Export (Balanced Clarity)
+              </strong>
+              . Want Twitch &amp; Kick, unlimited exports, Moment Finder, AI
+              subtitles, or 2K QHD? You can upgrade to Pro anytime.
             </p>
 
             {/* Get Started CTA */}

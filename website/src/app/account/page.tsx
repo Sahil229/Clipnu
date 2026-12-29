@@ -426,7 +426,7 @@ export default function AccountPage() {
                       </dd>
                     </div>
                     <div>
-                      <dt className="text-muted">2K &amp; Enhanced Export</dt>
+                      <dt className="text-muted">2K QHD &amp; Maximum Clarity</dt>
                       <dd className="font-mono text-white">
                         {entitlement.features.remaster2k ? "Included" : "Pro only"}
                       </dd>
@@ -726,8 +726,9 @@ export default function AccountPage() {
                     </p>
                     <p className="mt-1 text-sm text-muted">
                       Unlock YouTube, Twitch &amp; Kick clipping, 50 saved
-                      clips, unlimited exports, 2K Enhanced Export, Moment
-                      Finder, AI Subtitles, trimming, and Batch ZIP export.
+                      clips, unlimited exports, 2K QHD &amp; Maximum Clarity,
+                      Moment Finder, AI Subtitles, trimming, and Batch ZIP
+                      export.
                     </p>
                     <div className="mt-4 flex flex-wrap items-center gap-3">
                       <PlanCheckoutButton planType="lifetime" label="Get Lifetime" />

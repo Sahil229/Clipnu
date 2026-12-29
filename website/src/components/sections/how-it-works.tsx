@@ -10,21 +10,21 @@ import { cn } from "@/lib/utils";
 const STEPS = [
   {
     number: "01",
-    title: "Select your regions",
-    body: "Draw one frame for a single vertical shot, or two frames to stack a speaker, reaction, or screen share.",
-    tag: "READY TO CLIP",
+    title: "Capture the moment",
+    body: "Capture interesting moments in real time while watching YouTube (Free), or Twitch and Kick (Pro). Frame a single shot or a split-screen layout right in Chrome.",
+    tag: "CAPTURE",
   },
   {
     number: "02",
-    title: "Capture in real time",
-    body: "Hit record while the video plays. Your selected regions are captured into a clean layout right in your browser tab.",
-    tag: "RECORDING",
+    title: "Make it yours",
+    body: "Add a title banner, or unlock Pro to surface highlights with Moment Finder, trim clips, choose extra video shapes, and generate AI subtitles with caption styles.",
+    tag: "CREATE",
   },
   {
     number: "03",
-    title: "Preview and export locally",
-    body: "Add an optional title banner, preview your clip, and save it straight to your device. Want more control? Unlock AI subtitles, trimming and additional video shapes with Pro.",
-    tag: "CLIP READY",
+    title: "Export and share",
+    body: "Preview your clip, choose your export quality (1080p Enhanced Export on Free; up to 2K QHD, 60 FPS, Maximum Clarity, and Batch ZIP Export on Pro), and download ready-to-share videos.",
+    tag: "SHARE",
   },
 ] as const;
 

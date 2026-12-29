@@ -23,30 +23,22 @@ const COMPARISON_ROWS: Array<{
 }> = [
   { feature: "Saved clips", free: "10", pro: "50" },
   { feature: "Monthly exports", free: "6", pro: "Unlimited" },
-  { feature: "Resolution", free: "1080p", pro: "2K" },
+  { feature: "Resolution", free: "1080p", pro: "Up to 2K QHD" },
   { feature: "Frame rate", free: "30 FPS", pro: "Up to 60 FPS" },
+  { feature: "Quality presets", free: "Standard", pro: "Standard, High, Studio" },
+  {
+    feature: "Enhanced Export",
+    free: "1080p (Balanced Clarity)",
+    pro: "2K QHD & Maximum Clarity",
+  },
   { feature: "YouTube clipping", free: true, pro: true },
   { feature: "Twitch support", free: false, pro: true },
   { feature: "Kick support", free: false, pro: true },
   { feature: "Video shapes", free: "9:16", pro: "9:16, 1:1, 4:5, 16:9" },
-  { feature: "Enhanced Export", free: false, pro: true },
   { feature: "Moment Finder", free: false, pro: true },
-  { feature: "AI Subtitles", free: false, pro: true },
+  { feature: "AI Subtitles & caption styles", free: false, pro: true },
   { feature: "Advanced trimming", free: false, pro: true },
   { feature: "Batch ZIP export", free: false, pro: true },
-  {
-    feature: "Creator Presets",
-    description: "Save up to 20 reusable clip layouts and export settings.",
-    free: false,
-    pro: true,
-  },
-  {
-    feature: "Custom Branding",
-    description:
-      "Add your @handle to your clips with an adjustable text overlay.",
-    free: false,
-    pro: true,
-  },
 ];
 
 function formatUsd(cents: number): string {
