@@ -1,36 +1,72 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# Clipki Website (`website/`)
 
-## Getting Started
+Official product website, help center, account portal, and checkout frontend for **Clipki** (formerly known as **Clipnu**).
 
-First, run the development server:
+Live site: [https://clipki.sahiluxd.com](https://clipki.sahiluxd.com)
+
+---
+
+## Technology Stack
+
+- **Framework:** Next.js 16.5.0 (App Router, Turbopack)
+- **UI:** React 19, Tailwind CSS v4, Radix Slot, Lucide Icons
+- **Motion & Effects:** Motion (`motion`), GSAP (`gsap`), Lenis (`lenis`)
+- **Authentication:** Firebase Authentication (Web SDK)
+- **Language:** TypeScript 5
+
+---
+
+## Application Routes (`src/app/`)
+
+| Route | Purpose |
+|---|---|
+| `/` | Homepage (hero, product demo video, workflow preview, why Clipki, feedback) |
+| `/how-it-works` | Step-by-step Clipki workflow guide |
+| `/pricing` | Free vs. Pro plan comparison and checkout entry |
+| `/help` | FAQs and troubleshooting |
+| `/contact` | Feedback form (Formspree) and direct support email |
+| `/login` | Firebase Authentication sign-in |
+| `/account` | Entitlement status, extension linking, and Pro device release |
+| `/welcome` | Post-install onboarding page |
+| `/checkout/success` | Post-checkout confirmation page |
+| `/checkout/failure` | Checkout error / retry page |
+| `/privacy` | Privacy Policy and extension permissions overview |
+| `/refund-policy` | Refund Policy |
+| `/terms` | Terms of Use |
+
+---
+
+## Configuration & Hosting Modes
+
+`next.config.ts` supports two build modes:
+
+- **Standard Next.js mode (default):** Emits security headers (`Content-Security-Policy`, `Strict-Transport-Security`, `X-Content-Type-Options`, `X-Frame-Options`, `Referrer-Policy`, `Permissions-Policy`) directly from `next.config.ts`.
+- **Static export mode (`CF_PAGES=1` or `STATIC_EXPORT=true`):** Enables `output: "export"` and unoptimized images for Cloudflare Pages, paired with `public/_headers` for HTTP security headers.
+
+### Environment Variables
+
+Copy `.env.example` to `.env.local` for local development. Only public client-side variables (`NEXT_PUBLIC_*`) belong here:
+
+- `NEXT_PUBLIC_SITE_URL`
+- `NEXT_PUBLIC_CHROME_WEB_STORE_URL`
+- `NEXT_PUBLIC_FORMSPREE_ENDPOINT`
+- `NEXT_PUBLIC_API_BASE_URL`
+- `NEXT_PUBLIC_FIREBASE_API_KEY`
+- `NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN`
+- `NEXT_PUBLIC_FIREBASE_PROJECT_ID`
+- `NEXT_PUBLIC_FIREBASE_APP_ID`
+
+---
+
+## Local Development
 
 ```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
+cd website
+npm install
+cp .env.example .env.local
+npm run dev      # http://localhost:3000
+npm run lint     # ESLint
+npm run build    # Production build
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
-
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
-
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
-
-## Learn More
-
-To learn more about Next.js, take a look at the following resources:
-
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
-
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
-
-## Deploy on Vercel
-
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
-
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+For full multi-package setup and testing instructions, see [../docs/DEVELOPMENT.md](../docs/DEVELOPMENT.md) and [../docs/TESTING.md](../docs/TESTING.md).
