@@ -213,6 +213,9 @@ function saveSessionCurrency(currency: BillingCurrency): void {
   }
 }
 
+const subscribeNoop = () => () => {};
+const getServerSessionCurrency = (): BillingCurrency | null => null;
+
 export function PricingSection({
   highlightedPlan,
   showComparison = false,
@@ -221,6 +224,11 @@ export function PricingSection({
   showComparison?: boolean;
 }) {
   const { user, entitlement } = useAuth();
+  const savedCurrency = React.useSyncExternalStore(
+    subscribeNoop,
+    readSessionCurrency,
+    getServerSessionCurrency
+  );
   const [selectedCurrency, setSelectedCurrency] =
     React.useState<BillingCurrency | null>(null);
   const [pricing, setPricing] =
@@ -264,10 +272,6 @@ export function PricingSection({
   React.useEffect(() => {
     let active = true;
     const saved = readSessionCurrency();
-    if (saved) {
-      setSelectedCurrency(saved);
-      setPricing(buildFallbackPricing(saved));
-    }
     runPricingFetch(saved, () => active);
     return () => {
       active = false;
@@ -292,12 +296,15 @@ export function PricingSection({
     if (!isApiConfigured()) return;
     setPricingLoaded(false);
     setIsStaleFallback(false);
-    runPricingFetch(selectedCurrency, () => true);
-  }, [selectedCurrency, runPricingFetch]);
+    runPricingFetch(selectedCurrency ?? savedCurrency, () => true);
+  }, [selectedCurrency, savedCurrency, runPricingFetch]);
 
   const activeCurrency: BillingCurrency =
-    selectedCurrency ?? pricing?.currency ?? "USD";
-  const activePricing = pricing ?? buildFallbackPricing(activeCurrency);
+    selectedCurrency ?? savedCurrency ?? pricing?.currency ?? "USD";
+  const activePricing =
+    pricing && pricing.currency === activeCurrency
+      ? pricing
+      : buildFallbackPricing(activeCurrency);
   const offerLabel = activePricing.offerLabel || "Launch Offer";
 
   const isProSub =

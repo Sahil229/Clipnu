@@ -162,21 +162,27 @@ console.log('--- Clipki Phase 3D QA Regression Tests ---');
   console.log('Test 1 (Issue A cross-origin Library bridge & migration): PASS');
 }
 
-// Issue B: Authoritative 4-plan pricing & user-state resolution across all upgrade modals
+// Issue B: Authoritative 4-plan pricing & user-state resolution across all upgrade modals (Billing V2 contract)
 {
   const pricing = loadTsModule('src/shared/pricing.ts');
-  assert.equal(pricing.DEFAULT_PUBLIC_PRICING.lifetime.amountCents, 6500);
-  assert.equal(pricing.DEFAULT_PUBLIC_PRICING.lifetime.standardAmountCents, 9000);
-  assert.equal(pricing.DEFAULT_PUBLIC_PRICING.lifetime.introActive, true);
-  assert.equal(pricing.DEFAULT_PUBLIC_PRICING.monthly.amountCents, 800);
-  assert.equal(pricing.DEFAULT_PUBLIC_PRICING.monthly.referenceAmountCents, 1000);
-  assert.equal(pricing.DEFAULT_PUBLIC_PRICING.monthly.available, false);
-  assert.equal(pricing.DEFAULT_PUBLIC_PRICING.yearly.amountCents, 4900);
-  assert.equal(pricing.DEFAULT_PUBLIC_PRICING.yearly.referenceAmountCents, 6000);
-  assert.equal(pricing.DEFAULT_PUBLIC_PRICING.yearly.available, false);
-  assert.equal(pricing.parsePublicPricingResponse(null).lifetime.amountCents, 6500);
+  assert.equal(pricing.DEFAULT_PUBLIC_PRICING.version, 2);
+  assert.equal(pricing.DEFAULT_PUBLIC_PRICING.offerLabel, 'Launch Offer');
+  assert.equal(pricing.DEFAULT_PUBLIC_PRICING.market, 'INTL');
+  assert.equal(pricing.DEFAULT_PUBLIC_PRICING.currency, 'USD');
+  assert.equal(pricing.DEFAULT_PUBLIC_PRICING.isStaleFallback, true);
+  assert.equal(pricing.DEFAULT_PUBLIC_PRICING.plans.lifetime.amountMinor, 11900);
+  assert.equal(pricing.DEFAULT_PUBLIC_PRICING.plans.lifetime.displayPrice, '$119');
+  assert.equal(pricing.DEFAULT_PUBLIC_PRICING.plans.lifetime.available, false);
+  assert.equal(pricing.DEFAULT_PUBLIC_PRICING.plans.monthly.amountMinor, 900);
+  assert.equal(pricing.DEFAULT_PUBLIC_PRICING.plans.monthly.displayPrice, '$9');
+  assert.equal(pricing.DEFAULT_PUBLIC_PRICING.plans.monthly.available, false);
+  assert.equal(pricing.DEFAULT_PUBLIC_PRICING.plans.yearly.amountMinor, 5900);
+  assert.equal(pricing.DEFAULT_PUBLIC_PRICING.plans.yearly.displayPrice, '$59');
+  assert.equal(pricing.DEFAULT_PUBLIC_PRICING.plans.yearly.available, false);
+  assert.equal(pricing.parsePublicPricingResponse(null).plans.lifetime.amountMinor, 11900);
+  assert.equal(pricing.parsePublicPricingResponse(null).isStaleFallback, true);
 
-  // Free user state
+  // Free user state on stale/launch-disabled fallback
   const freePlans = pricing.resolveExtensionPlanStates(pricing.DEFAULT_PUBLIC_PRICING, {
     plan: 'free',
     licenceType: 'none',
@@ -192,23 +198,49 @@ console.log('--- Clipki Phase 3D QA Regression Tests ---');
 
   assert.equal(freeCard.statusLabel, 'ACTIVE');
   assert.equal(freeCard.isActive, true);
-  assert.equal(lifeFreeCard.priceText, '$65');
-  assert.equal(lifeFreeCard.referencePriceText, '$90');
-  assert.ok(lifeFreeCard.priceSubtext.includes('$90'));
-  assert.equal(lifeFreeCard.ctaLabel, 'UPGRADE NOW');
-  assert.equal(lifeFreeCard.ctaDisabled, false);
-  assert.equal(lifeFreeCard.canCheckout, true);
+  assert.equal(lifeFreeCard.priceText, '$119');
+  assert.equal(lifeFreeCard.priceSubtext, 'one-time');
+  assert.equal(lifeFreeCard.statusLabel, 'LAUNCHING SOON');
+  assert.equal(lifeFreeCard.ctaLabel, 'LAUNCHING SOON');
+  assert.equal(lifeFreeCard.ctaDisabled, true);
+  assert.equal(lifeFreeCard.canCheckout, false);
   assert.equal(lifeFreeCard.isProminent, true);
-  assert.equal(moFreeCard.priceText, '$8/month');
-  assert.equal(moFreeCard.referencePriceText, '$10/month');
-  assert.equal(moFreeCard.statusLabel, 'COMING SOON');
+  assert.equal(moFreeCard.priceText, '$9/month');
+  assert.equal(moFreeCard.statusLabel, 'LAUNCHING SOON');
   assert.equal(moFreeCard.ctaDisabled, true);
   assert.equal(moFreeCard.canCheckout, false);
-  assert.equal(yrFreeCard.priceText, '$49/year');
-  assert.equal(yrFreeCard.referencePriceText, '$60/year');
-  assert.equal(yrFreeCard.statusLabel, 'COMING SOON');
+  assert.equal(yrFreeCard.priceText, '$59/year');
+  assert.equal(yrFreeCard.statusLabel, 'LAUNCHING SOON');
   assert.equal(yrFreeCard.ctaDisabled, true);
   assert.equal(yrFreeCard.canCheckout, false);
+
+  // Free user state when backend enables Lifetime checkout via V2 API response
+  const enabledSnapshot = pricing.parsePublicPricingResponse({
+    version: 2,
+    offerLabel: 'Launch Offer',
+    market: 'INTL',
+    currency: 'USD',
+    plansById: {
+      lifetime: {
+        id: 'lifetime',
+        name: 'Pro Lifetime',
+        amountMinor: 11900,
+        currency: 'USD',
+        displayPrice: '$119',
+        intervalLabel: 'one-time',
+        offerLabel: 'Launch Offer',
+        available: true,
+        availabilityReason: null,
+        features: pricing.DEFAULT_PUBLIC_PRICING.plans.lifetime.features,
+      },
+    },
+  });
+  const enabledLifeCard = pricing
+    .resolveExtensionPlanStates(enabledSnapshot, { plan: 'free', licenceType: 'none' })
+    .find((p) => p.id === 'lifetime');
+  assert.equal(enabledLifeCard.ctaLabel, 'UPGRADE NOW');
+  assert.equal(enabledLifeCard.ctaDisabled, false);
+  assert.equal(enabledLifeCard.canCheckout, true);
 
   // Pro Lifetime user state
   const lifetimePlans = pricing.resolveExtensionPlanStates(pricing.DEFAULT_PUBLIC_PRICING, {
@@ -226,9 +258,9 @@ console.log('--- Clipki Phase 3D QA Regression Tests ---');
   assert.equal(lifeOnPro.isActive, true);
   assert.equal(lifeOnPro.ctaLabel, null);
   assert.equal(lifeOnPro.canCheckout, false);
-  assert.equal(moOnPro.statusLabel, 'COMING SOON');
+  assert.equal(moOnPro.statusLabel, 'LAUNCHING SOON');
   assert.equal(moOnPro.canCheckout, false);
-  assert.equal(yrOnPro.statusLabel, 'COMING SOON');
+  assert.equal(yrOnPro.statusLabel, 'LAUNCHING SOON');
   assert.equal(yrOnPro.canCheckout, false);
 
   // Verify all 3 upgrade modals in OverlayApp use PlanPricingGrid and Lifetime checkout route
