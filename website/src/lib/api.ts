@@ -91,6 +91,258 @@ export async function fetchPublicPricing(): Promise<PublicPricingResponse> {
   return payload.data;
 }
 
+// --- Phase 2: Provider-Neutral Regional Pricing V2 Contracts ---
+
+export type BillingMarket = "IN" | "INTL";
+export type BillingProvider = "razorpay" | "dodo";
+export type BillingCurrency = "INR" | "USD";
+export type BillingPlanId = "free" | "monthly" | "yearly" | "lifetime";
+export type BillingInterval = "none" | "month" | "year" | "one_time";
+
+export interface RegionalPlanPrice {
+  id: BillingPlanId;
+  name: string;
+  interval: BillingInterval;
+  amountMinor: number;
+  currency: BillingCurrency;
+  displayPrice: string;
+  intervalLabel: string | null;
+  offerLabel: string;
+  provider: BillingProvider | null;
+  available: boolean;
+  availabilityReason: string | null;
+  features: string[];
+}
+
+export interface MarketEligibilityResult {
+  market: BillingMarket;
+  currency: BillingCurrency;
+  provider: BillingProvider;
+  ipCountry: string | null;
+  declaredCountry: string | null;
+  verifiedCountry: string | null;
+  requiresBillingCountryConfirmation: boolean;
+  countryMismatch: boolean;
+  manualReviewRecommended: boolean;
+  eligibilityStatus:
+    | "eligible"
+    | "eligible_pending_confirmation"
+    | "confirmation_required"
+    | "mismatch_fallback_intl"
+    | "international";
+  reason: string;
+}
+
+export interface PublicRegionalPricingV2Response {
+  version: 2;
+  offerLabel: string;
+  market: BillingMarket;
+  provider: BillingProvider;
+  currency: BillingCurrency;
+  eligibility: MarketEligibilityResult;
+  plans: RegionalPlanPrice[];
+  plansById: Record<BillingPlanId, RegionalPlanPrice>;
+  fetchedAt: string;
+}
+
+export async function fetchPublicRegionalPricingV2(options?: {
+  declaredCountry?: string | null;
+  currency?: BillingCurrency | null;
+  idToken?: string | null;
+}): Promise<PublicRegionalPricingV2Response> {
+  if (!API_BASE_URL) {
+    throw new Error("Backend API URL is not configured");
+  }
+
+  const params = new URLSearchParams();
+  if (options?.declaredCountry) {
+    params.set("country", options.declaredCountry.trim().toUpperCase());
+  }
+  if (options?.currency) {
+    params.set("currency", options.currency);
+  }
+  const qs = params.toString();
+  const headers: Record<string, string> = {};
+  if (options?.idToken) {
+    headers.Authorization = `Bearer ${options.idToken}`;
+  }
+
+  const response = await fetch(
+    `${API_BASE_URL}/api/v2/pricing${qs ? `?${qs}` : ""}`,
+    {
+      method: "GET",
+      headers,
+      cache: "no-store",
+    }
+  );
+
+  const payload = (await response.json().catch(() => null)) as
+    | { ok: true; data: PublicRegionalPricingV2Response }
+    | { ok: false; error?: { code?: string; message?: string } }
+    | null;
+
+  if (!response.ok || !payload || !payload.ok) {
+    const message =
+      payload && !payload.ok && payload.error?.message
+        ? payload.error.message
+        : `Regional pricing request failed (${response.status})`;
+    throw new Error(message);
+  }
+
+  return payload.data;
+}
+
+export interface SubscriptionStatusV2 {
+  hasSubscription: boolean;
+  plan: PlanType;
+  licenceType: LicenceType;
+  status: EntitlementStatus | "on_hold";
+  provider: BillingProvider | string | null;
+  market: BillingMarket | null;
+  currency: BillingCurrency | null;
+  amountMinor: number | null;
+  cancelAtCycleEnd: boolean;
+  currentPeriodStart: string | null;
+  currentPeriodEnd: string | null;
+  providerSubscriptionId: string | null;
+  source: "subscriptions" | "entitlements_legacy";
+}
+
+export async function fetchSubscriptionStatusV2(
+  idToken: string
+): Promise<SubscriptionStatusV2> {
+  if (!API_BASE_URL) {
+    throw new Error("Backend API URL is not configured");
+  }
+
+  const response = await fetch(`${API_BASE_URL}/api/v2/subscription`, {
+    method: "GET",
+    headers: {
+      Authorization: `Bearer ${idToken}`,
+    },
+    cache: "no-store",
+  });
+
+  const payload = (await response.json().catch(() => null)) as
+    | { ok: true; data: SubscriptionStatusV2 }
+    | { ok: false; error?: { code?: string; message?: string } }
+    | null;
+
+  if (!response.ok || !payload || !payload.ok) {
+    const message =
+      payload && !payload.ok && payload.error?.message
+        ? payload.error.message
+        : `Subscription status request failed (${response.status})`;
+    throw new Error(message);
+  }
+
+  return payload.data;
+}
+
+export interface CheckoutSessionV2Response {
+  sessionId: string;
+  provider: BillingProvider;
+  market: BillingMarket;
+  planType: "monthly" | "yearly" | "lifetime";
+  currency: BillingCurrency;
+  amountMinor: number;
+  displayPrice: string;
+  offerLabel: string;
+  status: "foundation_pending" | "created";
+  checkoutEnabled: boolean;
+  providerMode: "unwired_phase2" | "test_mode";
+  mode?: "modal" | "redirect";
+  keyId?: string;
+  orderId?: string | null;
+  subscriptionId?: string | null;
+  checkoutUrl?: string | null;
+  eligibility: MarketEligibilityResult;
+  expiresAt: string;
+  message: string;
+}
+
+export async function createCheckoutSessionV2(
+  idToken: string,
+  input: {
+    planType: "monthly" | "yearly" | "lifetime";
+    declaredCountry: string;
+    idempotencyKey?: string;
+  }
+): Promise<CheckoutSessionV2Response> {
+  if (!API_BASE_URL) {
+    throw new Error("Backend API URL is not configured");
+  }
+
+  const response = await fetch(`${API_BASE_URL}/api/v2/checkout/session`, {
+    method: "POST",
+    headers: {
+      Authorization: `Bearer ${idToken}`,
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify({
+      planType: input.planType,
+      declaredCountry: input.declaredCountry.trim().toUpperCase(),
+      ...(input.idempotencyKey ? { idempotencyKey: input.idempotencyKey } : {}),
+    }),
+    cache: "no-store",
+  });
+
+  const payload = (await response.json().catch(() => null)) as
+    | { ok: true; data: CheckoutSessionV2Response }
+    | { ok: false; error?: { code?: string; message?: string } }
+    | null;
+
+  if (!response.ok || !payload || !payload.ok) {
+    const message =
+      payload && !payload.ok && payload.error?.message
+        ? payload.error.message
+        : `Checkout creation failed (${response.status})`;
+    throw new Error(message);
+  }
+
+  return payload.data;
+}
+
+export async function verifyCheckoutPaymentV2(
+  idToken: string,
+  input: {
+    planType: "monthly" | "yearly" | "lifetime";
+    paymentId: string;
+    orderId?: string;
+    subscriptionId?: string;
+    signature: string;
+  }
+): Promise<AuthoritativeEntitlement> {
+  if (!API_BASE_URL) {
+    throw new Error("Backend API URL is not configured");
+  }
+
+  const response = await fetch(`${API_BASE_URL}/api/v2/checkout/verify`, {
+    method: "POST",
+    headers: {
+      Authorization: `Bearer ${idToken}`,
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify(input),
+    cache: "no-store",
+  });
+
+  const payload = (await response.json().catch(() => null)) as
+    | { ok: true; data: AuthoritativeEntitlement }
+    | { ok: false; error?: { code?: string; message?: string } }
+    | null;
+
+  if (!response.ok || !payload || !payload.ok) {
+    const message =
+      payload && !payload.ok && payload.error?.message
+        ? payload.error.message
+        : `Payment verification failed (${response.status})`;
+    throw new Error(message);
+  }
+
+  return payload.data;
+}
+
 export async function fetchAuthoritativeEntitlement(
   idToken: string
 ): Promise<AuthoritativeEntitlement> {

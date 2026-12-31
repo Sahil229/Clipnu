@@ -115,9 +115,9 @@ export default function CheckoutSuccessPage() {
 
   const verifiedPlanName =
     resolvedLicence === "monthly"
-      ? "Clipki Pro Monthly ($8/mo)"
+      ? "Clipki Pro Monthly"
       : resolvedLicence === "yearly"
-        ? "Clipki Pro Yearly ($49/yr)"
+        ? "Clipki Pro Yearly"
         : "Clipki Pro Lifetime (One-time)";
 
   return (

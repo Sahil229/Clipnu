@@ -31,6 +31,17 @@ import {
   processRazorpayWebhook,
   verifyCheckoutPayment,
 } from './razorpay.js';
+import { extractCloudflareIpCountry } from './billing/market.js';
+import {
+  BillingFoundationError,
+  createFoundationCheckoutSession,
+  getBillingCustomer,
+  getPublicRegionalPricingV2,
+  getSubscriptionStatusV2,
+  requestProviderNeutralCancellation,
+} from './billing/service.js';
+import { verifyRazorpayInrCheckoutPayment } from './billing/providers/razorpayInr.js';
+import { processDodoWebhook } from './billing/providers/dodo.js';
 import { CheckoutPlanType, Env, SubscriptionPlanType } from './types.js';
 
 const RATE_LIMIT_WINDOW_MS = 60_000;
@@ -149,7 +160,9 @@ export async function handleRequest(
     return new Response(null, { status: 204, headers: corsHeaders });
   }
 
-  const isWebhookRoute = request.method === 'POST' && url.pathname === '/api/webhooks/razorpay';
+  const isWebhookRoute =
+    request.method === 'POST' &&
+    (url.pathname === '/api/webhooks/razorpay' || url.pathname === '/api/webhooks/dodo');
   if (!isWebhookRoute) {
     const clientIp = request.headers.get('CF-Connecting-IP') || 'local';
     const rate = checkRateLimit(clientIp);
@@ -171,6 +184,214 @@ export async function handleRequest(
       console.error('Pricing lookup error:', err);
       return jsonResponse(
         { ok: false, error: { code: 'INTERNAL_ERROR', message: 'Failed to load pricing' } },
+        500,
+        corsHeaders
+      );
+    }
+  }
+
+  // Phase 2: Provider-Neutral Regional Pricing V2 endpoint (shared by website & extension)
+  if (request.method === 'GET' && url.pathname === '/api/v2/pricing') {
+    try {
+      const ipCountry = extractCloudflareIpCountry(request);
+      const declaredCountry = url.searchParams.get('country');
+      const requestedCurrency = url.searchParams.get('currency');
+      let verifiedCountry: string | null = null;
+
+      // Optional bearer token lets returning users reflect their stored verified country.
+      const authHeader = request.headers.get('Authorization');
+      if (authHeader) {
+        try {
+          const token = extractBearerToken(authHeader);
+          const nowMs = options?.nowSeconds ? options.nowSeconds * 1000 : Date.now();
+          if (!token.startsWith(ANONYMOUS_TOKEN_PREFIX)) {
+            const verifiedUser = token.startsWith(EXTENSION_TOKEN_PREFIX)
+              ? await verifyExtensionSessionToken(env.DB, token, nowMs)
+              : await verifyFirebaseIdToken(token, env.FIREBASE_PROJECT_ID, options);
+            const user = await findOrCreateUser(env.DB, verifiedUser);
+            const bc = await getBillingCustomer(env.DB, user.id);
+            verifiedCountry = bc?.verified_country ?? null;
+          }
+        } catch {
+          // Ignore invalid optional auth on public pricing endpoint
+        }
+      }
+
+      const nowMs = options?.nowSeconds ? options.nowSeconds * 1000 : Date.now();
+      const pricingV2 = getPublicRegionalPricingV2(env, {
+        ipCountry,
+        declaredCountry,
+        requestedCurrency,
+        verifiedCountry,
+        nowMs,
+      });
+      return jsonResponse({ ok: true, data: pricingV2 }, 200, corsHeaders);
+    } catch (err) {
+      console.error('Regional V2 pricing lookup error:', err);
+      return jsonResponse(
+        { ok: false, error: { code: 'INTERNAL_ERROR', message: 'Failed to load regional pricing' } },
+        500,
+        corsHeaders
+      );
+    }
+  }
+
+  // Phase 2: Authenticated provider-neutral checkout session foundation
+  if (request.method === 'POST' && url.pathname === '/api/v2/checkout/session') {
+    try {
+      const token = extractBearerToken(request.headers.get('Authorization'));
+      const verifiedUser = await verifyFirebaseIdToken(token, env.FIREBASE_PROJECT_ID, options);
+      const rawBody = (await request.json().catch(() => null)) as Record<string, unknown> | null;
+      if (!rawBody || typeof rawBody !== 'object' || Array.isArray(rawBody)) {
+        return jsonResponse(
+          { ok: false, error: { code: 'INVALID_PAYLOAD', message: 'Request body must be a JSON object' } },
+          400,
+          corsHeaders
+        );
+      }
+      const ipCountry = extractCloudflareIpCountry(request);
+      const nowMs = options?.nowSeconds ? options.nowSeconds * 1000 : Date.now();
+      const session = await createFoundationCheckoutSession(env.DB, verifiedUser, {
+        rawBody,
+        ipCountry,
+        requestOrigin: origin,
+        env,
+        fetchFn: options?.fetchFn,
+        nowMs,
+      });
+      return jsonResponse({ ok: true, data: session }, 200, corsHeaders);
+    } catch (err) {
+      if (err instanceof AuthError || err instanceof BillingFoundationError || err instanceof PaymentError) {
+        return jsonResponse(
+          {
+            ok: false,
+            error: {
+              code: err.code,
+              message: err.message,
+              ...(err instanceof BillingFoundationError && err.details ? { details: err.details } : {}),
+            },
+          },
+          err.status,
+          corsHeaders
+        );
+      }
+      console.error('V2 checkout session foundation error:', err);
+      return jsonResponse(
+        { ok: false, error: { code: 'INTERNAL_ERROR', message: 'Failed to create checkout session foundation' } },
+        500,
+        corsHeaders
+      );
+    }
+  }
+
+  // Phase 3: Authenticated Razorpay INR test-mode payment verification
+  if (request.method === 'POST' && url.pathname === '/api/v2/checkout/verify') {
+    try {
+      const token = extractBearerToken(request.headers.get('Authorization'));
+      const verifiedUser = await verifyFirebaseIdToken(token, env.FIREBASE_PROJECT_ID, options);
+      const body = (await request.json().catch(() => null)) as {
+        planType?: CheckoutPlanType;
+        paymentId?: string;
+        orderId?: string;
+        subscriptionId?: string;
+        signature?: string;
+      } | null;
+
+      if (
+        !body ||
+        (body.planType !== 'lifetime' && body.planType !== 'monthly' && body.planType !== 'yearly')
+      ) {
+        return jsonResponse(
+          { ok: false, error: { code: 'INVALID_PAYLOAD', message: 'Invalid verification payload' } },
+          400,
+          corsHeaders
+        );
+      }
+
+      const nowMs = options?.nowSeconds ? options.nowSeconds * 1000 : Date.now();
+      const entitlement = await verifyRazorpayInrCheckoutPayment(env.DB, env, verifiedUser, {
+        planType: body.planType,
+        paymentId: body.paymentId || '',
+        orderId: body.orderId,
+        subscriptionId: body.subscriptionId,
+        signature: body.signature || '',
+        fetchFn: options?.fetchFn,
+        nowMs,
+      });
+      return jsonResponse({ ok: true, data: entitlement }, 200, corsHeaders);
+    } catch (err) {
+      if (err instanceof AuthError || err instanceof PaymentError) {
+        return jsonResponse(
+          { ok: false, error: { code: err.code, message: err.message } },
+          err.status,
+          corsHeaders
+        );
+      }
+      console.error('V2 checkout verify error:', err);
+      return jsonResponse(
+        { ok: false, error: { code: 'INTERNAL_ERROR', message: 'Failed to verify payment' } },
+        500,
+        corsHeaders
+      );
+    }
+  }
+
+  // Phase 2: Authenticated provider-neutral subscription status retrieval
+  if (request.method === 'GET' && url.pathname === '/api/v2/subscription') {
+    try {
+      const token = extractBearerToken(request.headers.get('Authorization'));
+      const nowMs = options?.nowSeconds ? options.nowSeconds * 1000 : Date.now();
+      const verifiedUser = token.startsWith(EXTENSION_TOKEN_PREFIX)
+        ? await verifyExtensionSessionToken(env.DB, token, nowMs)
+        : await verifyFirebaseIdToken(token, env.FIREBASE_PROJECT_ID, options);
+      const status = await getSubscriptionStatusV2(env.DB, verifiedUser, nowMs);
+      return jsonResponse({ ok: true, data: status }, 200, corsHeaders);
+    } catch (err) {
+      if (err instanceof AuthError || err instanceof BillingFoundationError) {
+        return jsonResponse(
+          { ok: false, error: { code: err.code, message: err.message } },
+          err.status,
+          corsHeaders
+        );
+      }
+      console.error('V2 subscription status error:', err);
+      return jsonResponse(
+        { ok: false, error: { code: 'INTERNAL_ERROR', message: 'Failed to load subscription status' } },
+        500,
+        corsHeaders
+      );
+    }
+  }
+
+  // Phase 2/3: Authenticated provider-neutral subscription cancellation interface
+  if (request.method === 'POST' && url.pathname === '/api/v2/subscription/cancel') {
+    try {
+      const token = extractBearerToken(request.headers.get('Authorization'));
+      const nowMs = options?.nowSeconds ? options.nowSeconds * 1000 : Date.now();
+      const verifiedUser = await verifyFirebaseIdToken(token, env.FIREBASE_PROJECT_ID, options);
+      const result = await requestProviderNeutralCancellation(env.DB, verifiedUser, nowMs, {
+        env,
+        fetchFn: options?.fetchFn,
+      });
+      return jsonResponse({ ok: true, data: result }, 200, corsHeaders);
+    } catch (err) {
+      if (err instanceof AuthError || err instanceof BillingFoundationError || err instanceof PaymentError) {
+        return jsonResponse(
+          {
+            ok: false,
+            error: {
+              code: err.code,
+              message: err.message,
+              ...(err instanceof BillingFoundationError && err.details ? { details: err.details } : {}),
+            },
+          },
+          err.status,
+          corsHeaders
+        );
+      }
+      console.error('V2 subscription cancel error:', err);
+      return jsonResponse(
+        { ok: false, error: { code: 'INTERNAL_ERROR', message: 'Failed to process cancellation request' } },
         500,
         corsHeaders
       );
@@ -535,6 +756,39 @@ export async function handleRequest(
       console.error('Device release error:', err);
       return jsonResponse(
         { ok: false, error: { code: 'INTERNAL_ERROR', message: 'Failed to release Pro device' } },
+        500,
+        corsHeaders
+      );
+    }
+  }
+
+  if (request.method === 'POST' && url.pathname === '/api/webhooks/dodo') {
+    try {
+      const rawBody = await request.text();
+      const nowMs = options?.nowSeconds ? options.nowSeconds * 1000 : Date.now();
+      const result = await processDodoWebhook(
+        env.DB,
+        env,
+        rawBody,
+        {
+          webhookId: request.headers.get('webhook-id'),
+          webhookTimestamp: request.headers.get('webhook-timestamp'),
+          webhookSignature: request.headers.get('webhook-signature'),
+        },
+        nowMs
+      );
+      return jsonResponse({ ok: true, data: result }, 200, corsHeaders);
+    } catch (err) {
+      if (err instanceof PaymentError) {
+        return jsonResponse(
+          { ok: false, error: { code: err.code, message: err.message } },
+          err.status,
+          corsHeaders
+        );
+      }
+      console.error('Dodo webhook processing error:', err);
+      return jsonResponse(
+        { ok: false, error: { code: 'INTERNAL_ERROR', message: 'Failed to process Dodo webhook' } },
         500,
         corsHeaders
       );

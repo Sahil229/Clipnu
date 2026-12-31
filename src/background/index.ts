@@ -67,7 +67,7 @@ async function fetchCachedPublicPricing(): Promise<PublicPricingSnapshot> {
   }
   try {
     const apiBaseUrl = await readTrustedApiBaseUrl();
-    const res = await fetch(`${apiBaseUrl}/api/pricing`, { cache: 'no-store' });
+    const res = await fetch(`${apiBaseUrl}/api/v2/pricing`, { cache: 'no-store' });
     if (res.ok) {
       const json = (await res.json().catch(() => null)) as { ok?: boolean; data?: unknown } | null;
       if (json?.ok && json.data) {
@@ -77,7 +77,9 @@ async function fetchCachedPublicPricing(): Promise<PublicPricingSnapshot> {
       }
     }
   } catch {}
-  return cachedPublicPricing?.value ?? DEFAULT_PUBLIC_PRICING;
+  return cachedPublicPricing
+    ? { ...cachedPublicPricing.value, isStaleFallback: true }
+    : { ...DEFAULT_PUBLIC_PRICING, isStaleFallback: true };
 }
 
 async function getOrCreateDeviceId(): Promise<string> {

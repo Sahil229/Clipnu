@@ -10,6 +10,7 @@ export interface Env {
   FIREBASE_PROJECT_ID: string;
   ALLOWED_ORIGINS: string;
   ALLOWED_EXTENSION_IDS?: string;
+  // Legacy Razorpay USD config (preserved for backwards compatibility during transition)
   RAZORPAY_KEY_ID?: string;
   RAZORPAY_KEY_SECRET?: string;
   RAZORPAY_WEBHOOK_SECRET?: string;
@@ -17,6 +18,17 @@ export interface Env {
   RAZORPAY_MONTHLY_TOTAL_COUNT?: string;
   RAZORPAY_YEARLY_PLAN_ID?: string;
   RAZORPAY_YEARLY_TOTAL_COUNT?: string;
+  // Phase 2+ Regional Billing V2 config (India INR — Razorpay)
+  RAZORPAY_INR_MONTHLY_PLAN_ID?: string;
+  RAZORPAY_INR_YEARLY_PLAN_ID?: string;
+  // Phase 2+ Regional Billing V2 config (International USD — Dodo Payments)
+  DODO_ENABLED?: string;
+  DODO_ENVIRONMENT?: 'test_mode' | 'live_mode';
+  DODO_API_KEY?: string;
+  DODO_WEBHOOK_SECRET?: string;
+  DODO_MONTHLY_PRODUCT_ID?: string;
+  DODO_YEARLY_PRODUCT_ID?: string;
+  DODO_LIFETIME_PRODUCT_ID?: string;
 }
 
 export interface VerifiedFirebaseUser {

@@ -27,7 +27,20 @@ export const PlanPricingGrid: React.FC<PlanPricingGridProps> = ({
 
   return (
     <div className="clipnu-pricing-layout">
-      {/* Three Equally Sized Pro Plan Cards matching website pricing-section.tsx */}
+      {pricing.isStaleFallback && (
+        <div
+          className="clipnu-free-plan-bar"
+          role="status"
+          aria-live="polite"
+          style={{ marginBottom: 8, opacity: 0.9 }}
+        >
+          <span className="clipnu-free-plan-meta">
+            Showing cached international estimates. Final regional pricing is verified on the website at checkout.
+          </span>
+        </div>
+      )}
+
+      {/* Three Pro Plan Cards matching website pricing-section.tsx */}
       <div
         className="clipnu-plan-compare-grid clipnu-three-card-grid"
         role="list"
@@ -37,11 +50,14 @@ export const PlanPricingGrid: React.FC<PlanPricingGridProps> = ({
           <div
             key={item.id}
             role="listitem"
-            className={`clipnu-plan-compare-card ${item.isProminent ? 'pro prominent' : ''} ${item.isActive ? 'active-plan' : ''} ${item.id === 'monthly' || item.id === 'yearly' ? 'coming-soon-plan' : ''}`}
+            className={`clipnu-plan-compare-card ${item.isProminent ? 'pro prominent' : ''} ${item.isActive ? 'active-plan' : ''} ${!item.canCheckout && !item.isActive ? 'coming-soon-plan' : ''}`}
           >
             <div className="clipnu-plan-compare-head">
               <div className="clipnu-plan-head-row">
                 <span className="clipnu-plan-compare-name">{item.name}</span>
+                <span className="clipnu-plan-status-badge is-active">
+                  {item.offerLabel}
+                </span>
                 {item.statusLabel && (
                   <span
                     className={`clipnu-plan-status-badge ${item.isActive ? 'is-active' : 'is-muted'}`}
@@ -53,9 +69,6 @@ export const PlanPricingGrid: React.FC<PlanPricingGridProps> = ({
 
               <div className="clipnu-plan-price-row">
                 <span className="clipnu-plan-compare-price">{item.priceText}</span>
-                {item.referencePriceText && (
-                  <span className="clipnu-plan-ref-price">{item.referencePriceText}</span>
-                )}
               </div>
 
               {item.priceSubtext && (
@@ -95,7 +108,7 @@ export const PlanPricingGrid: React.FC<PlanPricingGridProps> = ({
         ))}
       </div>
 
-      {/* Free Base Plan Summary Strip (matches website pricing footer note) */}
+      {/* Free Base Plan Summary Card — also shows the shared Launch Offer badge */}
       {freePlan && (
         <div
           className={`clipnu-free-plan-bar ${freePlan.isActive ? 'is-active' : ''}`}
@@ -110,13 +123,18 @@ export const PlanPricingGrid: React.FC<PlanPricingGridProps> = ({
               {freePlan.features.join(' · ')}
             </span>
           </div>
-          {freePlan.statusLabel && (
-            <span
-              className={`clipnu-plan-status-badge ${freePlan.isActive ? 'is-active' : 'is-muted'}`}
-            >
-              {freePlan.statusLabel}
+          <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+            <span className="clipnu-plan-status-badge is-active">
+              {freePlan.offerLabel}
             </span>
-          )}
+            {freePlan.statusLabel && (
+              <span
+                className={`clipnu-plan-status-badge ${freePlan.isActive ? 'is-active' : 'is-muted'}`}
+              >
+                {freePlan.statusLabel}
+              </span>
+            )}
+          </div>
         </div>
       )}
     </div>

@@ -219,7 +219,7 @@ export async function verifyWebhookSignature(
   return constantTimeEqualHex(expected, signature);
 }
 
-async function razorpayRequest<T>(
+export async function razorpayRequest<T>(
   env: Env,
   path: string,
   init: { method: 'GET' | 'POST'; body?: Record<string, unknown> },
@@ -249,7 +249,7 @@ async function razorpayRequest<T>(
   return data;
 }
 
-async function cancelRazorpaySubscriptionSafely(
+export async function cancelRazorpaySubscriptionSafely(
   env: Env,
   subscriptionId: string,
   fetchFn: FetchLike = fetch
@@ -800,8 +800,11 @@ export async function processRazorpayWebhook(
   // Insert webhook_events FIRST in the atomic batch so concurrent duplicates fail immediately
   const statements: D1PreparedStatement[] = [
     db
-      .prepare(`INSERT INTO webhook_events (event_id, event_type, processed_at) VALUES (?, ?, ?)`)
-      .bind(eventId, eventType, now),
+      .prepare(
+        `INSERT INTO webhook_events (event_id, event_type, processed_at, provider, status, attempts, received_at)
+         VALUES (?, ?, ?, 'razorpay', 'processed', 1, ?)`
+      )
+      .bind(eventId, eventType, now, now),
   ];
 
   let priorSubToCancel: string | null = null;
@@ -867,6 +870,18 @@ export async function processRazorpayWebhook(
           )
           .bind(now, session.provider_reference, paymentEntity.id, now, session.user_id)
       );
+    }
+  } else if (
+    eventType === 'subscription.authenticated' &&
+    subEntity?.id
+  ) {
+    // Mandate / authorization completed; do NOT grant Pro access until activated/charged.
+    const session = await db
+      .prepare(`SELECT id FROM checkout_sessions WHERE provider_reference = ?`)
+      .bind(subEntity.id)
+      .first<{ id: string }>();
+    if (session && paymentEntity?.id) {
+      // Optionally log auth payment attempt only — entitlement remains unchanged until subscription.activated/charged.
     }
   } else if (
     (eventType === 'subscription.activated' || eventType === 'subscription.charged') &&
