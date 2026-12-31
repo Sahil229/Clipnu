@@ -1,0 +1,26 @@
+name: Release Please
+
+# Manual trigger only until this configuration is reviewed and the baseline
+# v2.0.0 tag is ready. After review, add the push trigger below:
+#
+#   push:
+#     branches:
+#       - main
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pull-requests: write
+
+jobs:
+  release-please:
+    name: Release Please
+    runs-on: ubuntu-latest
+    steps:
+      - name: Run Release Please
+        uses: googleapis/release-please-action@5c625bfb5d1ff62eadeeb3772007f7f66fdcf071 # v4
+        with:
+          token: ${{ secrets.GITHUB_TOKEN }}
+          config-file: .github/release-please-config.json
+          manifest-file: .github/.release-please-manifest.json
