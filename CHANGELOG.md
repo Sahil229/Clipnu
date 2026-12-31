@@ -6,6 +6,20 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ---
 
+## [Billing V2 Production Release] — 2026-12-31
+
+### Added
+- Unified Billing V2 foundation (`4e34d08`) supporting **Dodo Payments** (international / `USD`) and **Razorpay INR** (India / `INR`).
+- Provider-neutral `backend/src/billing/` architecture (`catalog.ts`, `market.ts`, `service.ts`, `types.ts`, `providers/dodo.ts`, `providers/razorpayInr.ts`).
+- Additive D1 migration `0008_unified_billing_v2.sql` (`billing_customers`, `subscriptions`, extended `checkout_sessions`, `payments`, and `webhook_events`).
+- Six new backend endpoints: `GET /api/v2/pricing`, `POST /api/v2/checkout/session`, `POST /api/v2/checkout/verify`, `GET /api/v2/subscription`, `POST /api/v2/subscription/cancel`, and `POST /api/webhooks/dodo`.
+- Three new backend test suites: `billingFoundation.test.ts`, `dodoPayments.test.ts`, and `razorpayInr.test.ts`.
+
+### Notes
+- Paid checkout remains disabled in production (`DODO_ENABLED = "false"`, `DODO_ENVIRONMENT = "test_mode"`) pending payment provider launch approval.
+
+---
+
 ## [Unreleased] — V2 Staging Preparation
 
 > **Scope note:** This section summarizes repository changes and staging preparation recorded on `origin/clipki-cloudflare-staging`. It does **not** necessarily mean every listed feature is available in the publicly released Chrome Web Store extension.

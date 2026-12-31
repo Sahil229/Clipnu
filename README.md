@@ -80,7 +80,7 @@ This monorepo contains three components:
 
 - **Chrome Extension (`src/`):** Real-time capture, framing overlay, split-screen compositor, local AI transcription/subtitles, and browser-side MP4/WebM export.
 - **Product Website (`website/`):** Next.js 16 App Router site for product presentation, help docs, feedback, account sign-in, and checkout.
-- **API Backend (`backend/`):** Cloudflare Worker + D1 SQLite database handling authentication verification, anonymous & signed-in export quotas, device binding, and Razorpay checkout/webhooks.
+- **API Backend (`backend/`):** Cloudflare Worker + D1 SQLite database handling authentication verification, anonymous & signed-in export quotas, entitlements, device binding, and Unified Billing V2 foundation (Dodo Payments for international markets and Razorpay INR for India). Paid checkout is currently disabled in production pending provider launch approval.
 
 ---
 
@@ -110,7 +110,7 @@ The table below reflects the documented product limits and capabilities in `CHRO
 | **Trimming & Batch ZIP export** | — | Included |
 | **Device binding** | Anonymous local installation token | Bound Pro device (releasable via account page after recent sign-in) |
 
-> **Note:** Subscription billing options (Monthly and Yearly) are configured as **Coming Soon** in `src/shared/pricing.ts` (`available: false`). Live pricing is served dynamically from the backend and may change; always refer to [clipki.sahiluxd.com/pricing](https://clipki.sahiluxd.com/pricing) for current plans and prices.
+> **Note:** Subscription billing options (Monthly and Yearly) and paid checkout are currently **disabled in production** pending payment provider launch approval (`DODO_ENABLED = "false"`, `test_mode`). Visit [clipki.sahiluxd.com/pricing](https://clipki.sahiluxd.com/pricing) for current plan availability.
 
 ---
 
@@ -158,21 +158,21 @@ flowchart LR
   subgraph Web["Web & Identity"]
     Site["Product Website<br/>(Next.js 16 — website/)"]
     Firebase["Firebase Authentication<br/>(Google / Email ID Tokens)"]
-    Razorpay["Razorpay Checkout & Webhooks"]
+    Payments["Billing V2 Providers<br/>(Dodo Payments · Razorpay INR)<br/>(checkout disabled in prod)"]
   end
 
   subgraph Cloud["Cloudflare Backend"]
-    Worker["Cloudflare Worker API<br/>(backend/src/)"]
-    D1["Cloudflare D1 (SQLite)<br/>(users, entitlements, quotas, payments)"]
+    Worker["Cloudflare Worker API<br/>(backend/src/, billing/)"]
+    D1["Cloudflare D1 (SQLite)<br/>(migrations 0001–0008)"]
     Worker <--> D1
   end
 
   UI -- "Auth bridge & checkout links" --> Site
   UI -- "Anonymous / session bearer token<br/>(quotas & entitlement checks only)" --> Worker
   Site -- "Sign-in ID tokens" --> Firebase
-  Site -- "Entitlement, device & checkout APIs" --> Worker
-  Site <--> Razorpay
-  Razorpay -- "Signed webhooks" --> Worker
+  Site -- "Entitlement, device & billing APIs" --> Worker
+  Site <--> Payments
+  Payments -- "Signed webhooks" --> Worker
   Worker -- "Verify ID tokens (JWKS)" --> Firebase
 ```
 
@@ -187,7 +187,7 @@ For full component responsibilities, API endpoints, and D1 schema evolution, see
 | [`src/`](src/) | Chrome MV3 extension source code (`ai/`, `background/`, `content/`, `offscreen/`, `overlay/`, `shared/`). |
 | [`public/`](public/) | Extension icon assets (`16×16`, `48×48`, `128×128`). |
 | [`website/`](website/) | Next.js 16 App Router product website, help pages, sign-in, account portal, and checkout. |
-| [`backend/`](backend/) | Cloudflare Worker API (`src/`) and D1 SQLite migrations (`migrations/0001`–`0007`). |
+| [`backend/`](backend/) | Cloudflare Worker API (`src/`, `src/billing/`) and D1 SQLite migrations (`migrations/0001`–`0008`). |
 | [`tests/`](tests/) | Automated Node.js test suites (`.test.mjs`) for extension logic, AI, motion, quotas, and UI parity. |
 | [`Assets/`](Assets/) | Brand logo assets (`Logo svg/`, `Logo png/`). |
 | [`docs/`](docs/) | Architecture, development, testing guides, and curated README screenshot assets (`docs/assets/`). |
@@ -229,7 +229,7 @@ Clipki follows a **local-first media processing** model with clear boundaries be
 
 - **Local video/audio capture and media processing:** Recording, cropping, composition, subtitle generation, and MP4/WebM encoding run locally inside your browser. Captured video and audio are never uploaded to developer servers. Preferences live in `chrome.storage.local`, and saved clips (video blobs, thumbnails, and metadata) live locally in IndexedDB (`ClipkiDB`) under the active site origin up to your plan limit (10 clips on Free, 50 on Pro). All extension JavaScript, CSS, and fonts (`Archivo.woff2`) are bundled locally with no remote executable code.
 - **Cloud-based authentication, entitlements, and quota tracking:** An anonymous installation token (`ckanon_`) tracks Free monthly export counts via the Cloudflare Worker backend. Optional account sign-in (via Firebase Authentication) is used for Pro entitlement verification, device binding, and export quota checks. These checks may require backend connectivity.
-- **Payment processing:** Checkout and payment verification are handled through the payment provider (Razorpay). Payment records and signed webhook events are processed by the backend solely to maintain entitlement status.
+- **Payment processing:** Unified Billing V2 is designed around **Razorpay INR** (India market) and **Dodo Payments** (international markets). Paid checkout is currently **disabled in production** pending provider launch approval. Payment records and signed webhook events are processed by the backend solely to maintain entitlement status.
 - **Website analytics:** The Chrome extension does **not** run third-party analytics. The separate marketing website (`website/`) configures web analytics (Google Tag Manager) where applicable.
 
 For full extension permission justifications, see [CHROMEWEBSTORE.md](CHROMEWEBSTORE.md). For the published privacy policy, visit [clipki.sahiluxd.com/privacy](https://clipki.sahiluxd.com/privacy).

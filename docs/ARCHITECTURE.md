@@ -10,7 +10,7 @@ Clipki uses a **local-first hybrid architecture**:
 
 - **All video and audio processing runs locally inside Chrome.** Captured media is never uploaded to developer servers.
 - **Cloud services handle identity, export quotas, and entitlements.** Authentication, entitlement checks, and export quota reservations may require backend connectivity.
-- **Payment processing is handled externally** by the payment provider (Razorpay).
+- **Payment processing is handled externally** by the Unified Billing V2 providers: **Razorpay INR** (India market, `INR`) and **Dodo Payments** (international markets, `USD`). Paid checkout is currently disabled in production pending provider launch approval.
 - **Website analytics** (Google Tag Manager) apply only to the marketing website, not inside the Chrome extension.
 
 ```mermaid
@@ -40,12 +40,12 @@ flowchart TB
   subgraph Web["Website & Identity"]
     NEXT["Next.js 16 App Router<br/>(website/)"]
     FB["Firebase Authentication"]
-    RZP["Razorpay Checkout"]
+    PAY["Billing V2 Providers<br/>(Dodo Payments · Razorpay INR)<br/>(checkout disabled in prod)"]
   end
 
   subgraph API["Cloudflare Backend"]
-    WORKER["Cloudflare Worker API<br/>(backend/src/index.ts)"]
-    D1["Cloudflare D1 (SQLite)<br/>(backend/migrations/0001–0007)"]
+    WORKER["Cloudflare Worker API<br/>(backend/src/index.ts, billing/)"]
+    D1["Cloudflare D1 (SQLite)<br/>(backend/migrations/0001–0008)"]
     WORKER <--> D1
   end
 
@@ -53,8 +53,8 @@ flowchart TB
   CS -- "Bearer token (anon / session)" --> WORKER
   NEXT -- "Firebase ID token" --> FB
   NEXT -- "REST API (CORS allowlisted)" --> WORKER
-  NEXT <--> RZP
-  RZP -- "Signed webhook POST" --> WORKER
+  NEXT <--> PAY
+  PAY -- "Signed webhook POST" --> WORKER
   WORKER -- "JWKS ID token verification" --> FB
 ```
 
@@ -88,20 +88,34 @@ flowchart TB
 ### 3. Backend API (`backend/`)
 
 - **Runtime:** Cloudflare Workers (TypeScript, Wrangler 3).
-- **Datastore:** Cloudflare D1 (SQLite), managed via SQL migrations `0001` through `0007`.
+- **Datastore:** Cloudflare D1 (SQLite), managed via SQL migrations `0001` through `0008` (including `0008_unified_billing_v2.sql`).
 - **Security controls:**
   - Strict CORS allowlist (`ALLOWED_ORIGINS` + `ALLOWED_EXTENSION_IDS`).
-  - Per-IP in-memory rate limiting (`60` requests / `60s` window, excluding signed Razorpay webhook route).
+  - Per-IP in-memory rate limiting (`60` requests / `60s` window, excluding signed Razorpay and Dodo webhook routes).
   - `Cache-Control: no-store` on all JSON responses.
   - Firebase ID token verification against Google JWKS.
-  - HMAC-verified Razorpay checkout signatures and webhooks.
+  - Signed webhook verification for Razorpay and Dodo Payments (including 5-minute replay protection window on Dodo webhooks).
 - **Core modules:**
   - `index.ts` — Router, CORS, rate limiting, and error mapping.
   - `auth.ts` — Bearer token extraction and Firebase ID token verification.
   - `extensionAuth.ts` — One-time extension connection codes, opaque extension session tokens, revocation, and Pro device binding/release.
   - `quotas.ts` — Anonymous installation registration (`ckanon_` token prefix) and atomic monthly export reservation/commit/release (`FREE_MONTHLY_EXPORTS_MAX = 6`, `FREE_SAVED_CLIPS_MAX = 10`).
   - `entitlements.ts` — Authoritative Free/Pro resolution (`PRO_SAVED_CLIPS_MAX = 50`, unlimited exports).
-  - `razorpay.ts` — Public pricing lookup, order/subscription creation, payment verification, cancellation, and webhook processing.
+  - `razorpay.ts` — Legacy V1 pricing lookup, order/subscription creation, payment verification, cancellation, and webhook processing.
+- **Unified Billing V2 (`backend/src/billing/`):**
+  - `catalog.ts` — Authoritative server-side plan catalog and market definitions (`IN` → `razorpay` / `INR`, `INTL` → `dodo` / `USD`).
+  - `market.ts` — Billing country normalization, Cloudflare edge IP country extraction as a supporting signal only, eligibility evaluation, and safe mismatch fallback to `INTL`.
+  - `service.ts` — Provider-neutral regional pricing, client-override rejection (`assertNoClientBillingOverrides`), checkout session foundation, subscription status, and cancellation orchestration.
+  - `types.ts` — Shared Billing V2 TypeScript contracts (`BillingMarket`, `BillingProvider`, `BillingCurrency`, `MarketEligibilityResult`, checkout/subscription responses).
+  - `providers/dodo.ts` — Dodo Payments test-mode adapter (checkout sessions, verification, signed webhooks with replay protection).
+  - `providers/razorpayInr.ts` — Razorpay INR test-mode adapter for India market orders, subscriptions, and verification.
+
+### Market Routing & Currency Selection
+
+- **India (`IN`):** Routes to **Razorpay INR** (`INR`, paise minor units) only when declared billing country and supporting verification/IP signals align with India.
+- **International (`INTL`):** Routes to **Dodo Payments** (`USD`, cents minor units).
+- **Safe fallback:** Country mismatches or uncertain signals fall back safely to `INTL` and flag manual review rather than trusting IP alone as proof of residence.
+- **Production availability:** Paid checkout is **currently disabled in production** (`DODO_ENABLED = "false"`, `DODO_ENVIRONMENT = "test_mode"` in `backend/wrangler.toml`) pending provider launch approval. Test-mode checkout adapters are **not** publicly available production checkout flows.
 
 ---
 

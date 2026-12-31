@@ -33,7 +33,14 @@ node --test tests/*.test.mjs
 
 ## 2. Backend Worker Tests (`backend/`)
 
-The Cloudflare Worker backend includes unit and integration tests in `backend/tests/worker.test.ts` (using synthetic mock fixtures).
+The Cloudflare Worker backend includes **four** unit and integration test suites (using synthetic mock fixtures):
+
+| Test File | Coverage |
+|---|---|
+| `backend/tests/worker.test.ts` | Core Worker routing, auth, quotas, device binding, and legacy Razorpay flows |
+| `backend/tests/billingFoundation.test.ts` | Unified Billing V2 market routing, catalog, country eligibility, and foundation guards |
+| `backend/tests/dodoPayments.test.ts` | Dodo Payments test-mode checkout adapter, verification, and signed webhook handling |
+| `backend/tests/razorpayInr.test.ts` | Razorpay INR test-mode adapter, India orders/subscriptions, and signature verification |
 
 From `backend/package.json`:
 

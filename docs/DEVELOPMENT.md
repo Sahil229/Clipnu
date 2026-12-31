@@ -80,7 +80,7 @@ The API is a Cloudflare Worker backed by Cloudflare D1 (SQLite).
 ```bash
 cd backend
 npm install
-npm run db:migrate:local   # Apply D1 migrations 0001–0007 to local SQLite
+npm run db:migrate:local   # Apply D1 migrations 0001–0008 to local SQLite
 npm run dev                # Start local Worker via wrangler dev (default http://localhost:8787)
 ```
 
@@ -93,13 +93,19 @@ Non-secret configuration lives in `backend/wrangler.toml`:
 - `FIREBASE_PROJECT_ID` — Firebase project ID used for ID token verification
 - `ALLOWED_ORIGINS` — Comma-separated CORS origin allowlist
 - `ALLOWED_EXTENSION_IDS` — Comma-separated Chrome extension ID allowlist
-- `RAZORPAY_MONTHLY_PLAN_ID`, `RAZORPAY_MONTHLY_TOTAL_COUNT`, `RAZORPAY_YEARLY_PLAN_ID`, `RAZORPAY_YEARLY_TOTAL_COUNT` — Plan configuration
+- `RAZORPAY_MONTHLY_PLAN_ID`, `RAZORPAY_MONTHLY_TOTAL_COUNT`, `RAZORPAY_YEARLY_PLAN_ID`, `RAZORPAY_YEARLY_TOTAL_COUNT` — Legacy V1 Razorpay plan configuration
+- `RAZORPAY_INR_MONTHLY_PLAN_ID`, `RAZORPAY_INR_YEARLY_PLAN_ID` — Billing V2 India (`INR`) plan IDs (configured under `[env.production.vars]`)
+- `DODO_ENABLED` — Feature gate controlling Dodo Payments test-mode checkout (`"true"` in staging, `"false"` in production pending launch approval)
+- `DODO_ENVIRONMENT` — Provider mode (`"test_mode"` or `"live_mode"`; currently `"test_mode"` in both staging and production)
+- `DODO_MONTHLY_PRODUCT_ID`, `DODO_YEARLY_PRODUCT_ID`, `DODO_LIFETIME_PRODUCT_ID` — Dodo Payments product IDs
 
 Sensitive credentials must be supplied via Wrangler secrets (or local `.dev.vars`, never committed):
 
 - `RAZORPAY_KEY_ID`
 - `RAZORPAY_KEY_SECRET`
 - `RAZORPAY_WEBHOOK_SECRET`
+- `DODO_API_KEY`
+- `DODO_WEBHOOK_SECRET`
 
 ---
 
