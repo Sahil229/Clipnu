@@ -192,16 +192,21 @@ console.log('--- Clipki M1 Productivity Unit Tests ---');
   fs.writeFileSync(zipPath, combined);
 
   try {
-    execFileSync(
-      'powershell',
-      [
-        '-NoProfile',
-        '-NonInteractive',
-        '-Command',
-        `Add-Type -AssemblyName System.IO.Compression.FileSystem; [System.IO.Compression.ZipFile]::ExtractToDirectory('${zipPath}', '${outDir}')`,
-      ],
-      { stdio: 'pipe' }
-    );
+    if (process.platform === 'win32') {
+      execFileSync(
+        'powershell',
+        [
+          '-NoProfile',
+          '-NonInteractive',
+          '-Command',
+          `Add-Type -AssemblyName System.IO.Compression.FileSystem; [System.IO.Compression.ZipFile]::ExtractToDirectory('${zipPath}', '${outDir}')`,
+        ],
+        { stdio: 'pipe' }
+      );
+    } else {
+      fs.mkdirSync(outDir, { recursive: true });
+      execFileSync('unzip', ['-q', zipPath, '-d', outDir], { stdio: 'pipe' });
+    }
 
     const extractedFiles = fs.readdirSync(outDir);
     assert.deepEqual(extractedFiles.sort(), ['My Clip 01.mp4', 'Second Clip (2).mp4', 'Second Clip.mp4'].sort());
