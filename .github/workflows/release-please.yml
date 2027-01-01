@@ -1,17 +1,18 @@
 name: Release Please
 
-# Manual trigger only until this configuration is reviewed and the baseline
-# v2.0.0 tag is ready. After review, add the push trigger below:
-#
-#   push:
-#     branches:
-#       - main
 on:
+  push:
+    branches:
+      - main
   workflow_dispatch:
 
 permissions:
   contents: write
   pull-requests: write
+
+concurrency:
+  group: release-please-main
+  cancel-in-progress: false
 
 jobs:
   release-please:
