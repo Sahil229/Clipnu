@@ -6,6 +6,14 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ---
 
+## [2.0.1](https://github.com/Sahil229/Clipnu/compare/v2.0.0...v2.0.1) (2026-12-31)
+
+
+### Fixed
+
+* **ci:** resolve backend types, pricing hook lint, and v2 pricing test ([7f4c824](https://github.com/Sahil229/Clipnu/commit/7f4c824d28f93492cc09c74dbe5bdd81d2c62cfa))
+* **ci:** support cross-platform extension test extraction ([3832872](https://github.com/Sahil229/Clipnu/commit/38328723c3ce05113e4516779393a793c0205964))
+
 ## [Billing V2 Production Release] — 2026-12-31
 
 ### Added
