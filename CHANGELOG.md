@@ -6,6 +6,13 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ---
 
+## [2.0.2](https://github.com/Sahil229/Clipnu/compare/v2.0.1...v2.0.2) (2027-01-01)
+
+
+### Fixed
+
+* support multiple extension IDs in website bridge ([3e6217b](https://github.com/Sahil229/Clipnu/commit/3e6217bea71ae855493137d7ac26bf66d938c746))
+
 ## [2.0.1](https://github.com/Sahil229/Clipnu/compare/v2.0.0...v2.0.1) (2026-12-31)
 
 
