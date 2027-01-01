@@ -6,14 +6,47 @@
 
 const CHROME_EXTENSION_ID_REGEX = /^[a-p]{32}$/;
 
-const CONFIGURED_EXTENSION_ID = (
-  process.env.NEXT_PUBLIC_EXTENSION_ID || "affpapeicncdlkdefgfpkhleibepnkje"
-).trim();
+const PUBLISHED_EXTENSION_ID = "affpapeicncdlkdefgfpkhleibepnkje";
+const DEFAULT_FALLBACK_EXTENSION_IDS = [
+  PUBLISHED_EXTENSION_ID,
+  "ceeelocgdamdocokghebdlmldehjblcg",
+];
+
+function parseExtensionIdList(raw: string | undefined): string[] {
+  if (!raw) return [];
+  return raw
+    .split(",")
+    .map((id) => id.trim())
+    .filter((id) => CHROME_EXTENSION_ID_REGEX.test(id));
+}
+
+const CANDIDATE_EXTENSION_IDS: string[] = Array.from(
+  new Set([
+    ...parseExtensionIdList(process.env.NEXT_PUBLIC_EXTENSION_ID),
+    ...parseExtensionIdList(process.env.NEXT_PUBLIC_EXTENSION_IDS),
+    ...(process.env.NEXT_PUBLIC_EXTENSION_ID || process.env.NEXT_PUBLIC_EXTENSION_IDS
+      ? []
+      : DEFAULT_FALLBACK_EXTENSION_IDS),
+  ])
+);
+
+let cachedActiveExtensionId: string | null = null;
+
+export function getCandidateExtensionIds(): string[] {
+  return [...CANDIDATE_EXTENSION_IDS];
+}
 
 export function getTargetExtensionId(): string | null {
-  return CHROME_EXTENSION_ID_REGEX.test(CONFIGURED_EXTENSION_ID)
-    ? CONFIGURED_EXTENSION_ID
-    : null;
+  return cachedActiveExtensionId ?? CANDIDATE_EXTENSION_IDS[0] ?? null;
+}
+
+function logBridgeDebug(message: string, detail?: string): void {
+  if (typeof console === "undefined" || typeof console.debug !== "function") return;
+  if (detail) {
+    console.debug(`[clipki-bridge] ${message}`, detail);
+  } else {
+    console.debug(`[clipki-bridge] ${message}`);
+  }
 }
 
 interface ChromeRuntimeLike {
@@ -58,6 +91,10 @@ function sendRawMessage(
         settled = true;
         window.clearTimeout(timer);
         if (runtime.lastError || !response || typeof response !== "object") {
+          logBridgeDebug(
+            `No response from extension ${extensionId}`,
+            runtime.lastError?.message || "empty response"
+          );
           resolve(null);
           return;
         }
@@ -67,29 +104,55 @@ function sendRawMessage(
       if (!settled) {
         settled = true;
         window.clearTimeout(timer);
+        logBridgeDebug(`Bridge sendMessage threw for extension ${extensionId}`);
         resolve(null);
       }
     }
   });
 }
 
+async function resolveInstalledExtensionId(): Promise<{
+  extensionId: string | null;
+  version?: string;
+}> {
+  if (CANDIDATE_EXTENSION_IDS.length === 0) {
+    logBridgeDebug("No valid extension IDs configured");
+    return { extensionId: null };
+  }
+
+  const ordered = cachedActiveExtensionId
+    ? [
+        cachedActiveExtensionId,
+        ...CANDIDATE_EXTENSION_IDS.filter((id) => id !== cachedActiveExtensionId),
+      ]
+    : CANDIDATE_EXTENSION_IDS;
+
+  for (const extensionId of ordered) {
+    const res = await sendRawMessage(extensionId, {
+      type: "CLIPKI_BRIDGE_PING",
+    });
+    if (res?.ok === true && res?.app === "clipki") {
+      cachedActiveExtensionId = extensionId;
+      logBridgeDebug(`Detected Clipki extension ${extensionId}`);
+      return {
+        extensionId,
+        version: typeof res.version === "string" ? res.version : undefined,
+      };
+    }
+  }
+
+  cachedActiveExtensionId = null;
+  logBridgeDebug("Clipki extension not detected on any configured ID");
+  return { extensionId: null };
+}
+
 export async function pingClipkiExtension(): Promise<{
   installed: boolean;
   version?: string;
 }> {
-  const extensionId = getTargetExtensionId();
+  const { extensionId, version } = await resolveInstalledExtensionId();
   if (!extensionId) return { installed: false };
-
-  const res = await sendRawMessage(extensionId, {
-    type: "CLIPKI_BRIDGE_PING",
-  });
-  if (res?.ok === true && res?.app === "clipki") {
-    return {
-      installed: true,
-      version: typeof res.version === "string" ? res.version : undefined,
-    };
-  }
-  return { installed: false };
+  return { installed: true, version };
 }
 
 export async function getClipkiExtensionStatus(): Promise<{
@@ -98,24 +161,31 @@ export async function getClipkiExtensionStatus(): Promise<{
   email: string | null;
   plan: "free" | "pro";
 }> {
-  const extensionId = getTargetExtensionId();
-  if (!extensionId) {
-    return { installed: false, connected: false, email: null, plan: "free" };
+  const ordered = cachedActiveExtensionId
+    ? [
+        cachedActiveExtensionId,
+        ...CANDIDATE_EXTENSION_IDS.filter((id) => id !== cachedActiveExtensionId),
+      ]
+    : CANDIDATE_EXTENSION_IDS;
+
+  for (const extensionId of ordered) {
+    const res = await sendRawMessage(
+      extensionId,
+      { type: "CLIPKI_BRIDGE_STATUS" },
+      3000
+    );
+    if (res?.ok === true && res?.app === "clipki") {
+      cachedActiveExtensionId = extensionId;
+      return {
+        installed: true,
+        connected: res.connected === true,
+        email: typeof res.email === "string" ? res.email : null,
+        plan: res.plan === "pro" ? "pro" : "free",
+      };
+    }
   }
 
-  const res = await sendRawMessage(
-    extensionId,
-    { type: "CLIPKI_BRIDGE_STATUS" },
-    3000
-  );
-  if (res?.ok === true && res?.app === "clipki") {
-    return {
-      installed: true,
-      connected: res.connected === true,
-      email: typeof res.email === "string" ? res.email : null,
-      plan: res.plan === "pro" ? "pro" : "free",
-    };
-  }
+  cachedActiveExtensionId = null;
   return { installed: false, connected: false, email: null, plan: "free" };
 }
 
@@ -123,13 +193,8 @@ export async function connectClipkiExtension(
   code: string,
   apiBaseUrl: string
 ): Promise<{ delivered: boolean; ok?: boolean; error?: string }> {
-  const extensionId = getTargetExtensionId();
+  const { extensionId } = await resolveInstalledExtensionId();
   if (!extensionId) {
-    return { delivered: false };
-  }
-
-  const ping = await pingClipkiExtension();
-  if (!ping.installed) {
     return { delivered: false };
   }
 
@@ -143,6 +208,7 @@ export async function connectClipkiExtension(
     10000
   );
   if (!res) {
+    cachedActiveExtensionId = null;
     return { delivered: false };
   }
   return {
@@ -153,11 +219,8 @@ export async function connectClipkiExtension(
 }
 
 export async function disconnectClipkiExtension(): Promise<boolean> {
-  const extensionId = getTargetExtensionId();
+  const { extensionId } = await resolveInstalledExtensionId();
   if (!extensionId) return false;
-
-  const ping = await pingClipkiExtension();
-  if (!ping.installed) return false;
 
   const res = await sendRawMessage(
     extensionId,
@@ -166,5 +229,9 @@ export async function disconnectClipkiExtension(): Promise<boolean> {
     },
     5000
   );
-  return res?.ok === true;
+  if (!res) {
+    cachedActiveExtensionId = null;
+    return false;
+  }
+  return res.ok === true;
 }
